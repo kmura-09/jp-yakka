@@ -1,6 +1,10 @@
 {
   "versions": [
     {
+      "label": "2026年11月1日",
+      "file": "data/yakka_20261101.json"
+    },
+    {
       "label": "2026年8月13日",
       "file": "data/yakka_20260813.json"
     },
@@ -26,6 +30,11 @@
     }
   ],
   "compares": [
+    {
+      "label": "2026年11月1日",
+      "file": "data/compare_20261101.json",
+      "deltaFile": "data/compare_delta_20260813_20261101.json"
+    },
     {
       "label": "2026年8月13日",
       "file": "data/compare_20260813.json",
@@ -58,6 +67,10 @@
     }
   ],
   "diffs": [
+    {
+      "label": "2026年8月13日 → 2026年11月1日",
+      "file": "data/diff_20260813_20261101.json"
+    },
     {
       "label": "2026年8月1日 → 2026年8月13日",
       "file": "data/diff_20260801_20260813.json"
