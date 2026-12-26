@@ -240,6 +240,31 @@
     font-size: 11px; padding: 1px 7px; margin-left: 6px; cursor: pointer; white-space: nowrap; vertical-align: middle;
   }
   .hist-btn:hover { background: #eef4ff; }
+  /* ===== 外観（試作） ===== */
+  #appear { width: min(1100px, 96vw); max-height: 92vh; border: none; border-radius: 10px; padding: 0; margin: auto; box-shadow: 0 10px 40px rgba(0,0,0,.25); }
+  #appear::backdrop { background: rgba(0,0,0,.35); }
+  .ap-body { padding: 0 18px 18px; overflow: auto; max-height: calc(92vh - 60px); }
+  .ap-note { font-size: 12px; color: #555; margin: 4px 0 10px; line-height: 1.6; }
+  .ap-note strong { color: #8a4b00; }
+  .ap-scroll { overflow-x: auto; }
+  .ap-table { width: 100%; border-collapse: collapse; font-size: 12px; min-width: 860px; box-shadow: none; }
+  .ap-table th { background: #f3f4f6; text-align: left; padding: 6px 8px; font-weight: 600; color: #444; cursor: default; white-space: nowrap; }
+  .ap-table td { padding: 6px 8px; border-top: 1px solid #e5e7eb; vertical-align: top; }
+  .ap-table tr.ap-sen, .ap-table tr.ap-sen td { background: #f5f9ff; }
+  .ap-sw { display: inline-block; width: 11px; height: 11px; border-radius: 50%; border: 1px solid #999; vertical-align: -1px; margin-right: 4px; }
+  .ap-diff { display: inline-block; font-size: 11px; border-radius: 9px; padding: 0 6px; margin: 1px 2px 1px 0; background: #fff4e5; color: #8a4b00; border: 1px solid #f0c890; white-space: nowrap; }
+  .ap-same { color: #2e7d32; font-size: 11px; }
+  .ap-table td.ap-nw { white-space: nowrap; }
+  .ap-missing { font-size: 12px; color: #555; margin-top: 8px; }
+  @media (max-width: 640px) {
+    .ap-body { padding: 0 12px 12px; }
+    .ap-table { min-width: 0; }
+    .ap-table tbody tr { display: block; padding: 10px 12px; }
+    .ap-table td { display: flex; gap: 8px; border: none; padding: 2px 0; font-size: 12px; text-align: left; white-space: normal; }
+    .ap-table td::before { content: attr(data-label); flex: 0 0 7.5em; color: #666; font-size: 11px; }
+    .ap-table td.ap-name { display: block; font-weight: 600; font-size: 13px; margin-bottom: 4px; }
+    .ap-table td.ap-name::before { content: none; }
+  }
   #hist {
     width: min(920px, 96vw); max-height: 92vh; border: none; border-radius: 10px; padding: 0; margin: auto;
     box-shadow: 0 10px 40px rgba(0,0,0,.25);
@@ -506,6 +531,24 @@
         <tbody id="hist-tbody"></tbody>
       </table>
     </div>
+  </div>
+</dialog>
+
+<dialog id="appear" aria-labelledby="appear-title">
+  <div class="hist-head">
+    <h2 id="appear-title">外観の比較</h2>
+    <button type="button" class="hist-close" id="appear-close" aria-label="閉じる">×</button>
+  </div>
+  <div class="ap-body">
+    <p class="ap-note"><strong>試作・未確認のデータです。</strong>各社の添付文書（PMDA 掲載の PDF、2026年12月26日取得）の「製剤の性状」から、大きさ・色などの事実を転記しました。人による確認はまだで、形（円形・だ円形）の多くは大きさの書き方から推定しています。調剤や鑑別には必ず最新の添付文書をご確認ください。
+      「先発品との違い」は、剤形・色の系統・形が違うもの、長い辺の差が 1.0mm 以上のもの、質量の差が 15% 以上のものを示しています。</p>
+    <div class="ap-scroll">
+      <table class="ap-table">
+        <thead><tr><th>品名</th><th>種別</th><th>剤形</th><th>色</th><th>形</th><th class="num">大きさ (mm)</th><th class="num">厚さ (mm)</th><th class="num">質量 (mg)</th><th>識別表示</th><th>先発品との違い</th></tr></thead>
+        <tbody id="appear-tbody"></tbody>
+      </table>
+    </div>
+    <p class="ap-missing" id="appear-missing" hidden></p>
   </div>
 </dialog>
 
@@ -1002,12 +1045,101 @@ function initList() {
 // ===== 価格推移（成分・規格ごと） =====
 function escAttr(v) { return String(v ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;"); }
 function histBtn(seibun, kikaku) {
-  return `<button type="button" class="hist-btn" data-s="${escAttr(seibun)}" data-k="${escAttr(kikaku)}" aria-label="${escAttr(seibun)} ${escAttr(kikaku)} の価格推移">推移</button>`;
+  return `<button type="button" class="hist-btn" data-s="${escAttr(seibun)}" data-k="${escAttr(kikaku)}" aria-label="${escAttr(seibun)} ${escAttr(kikaku)} の価格推移">推移</button>`
+    + (APPEAR.has(`${seibun}|${kikaku}`) ? `<button type="button" class="hist-btn ap-btn" data-s="${escAttr(seibun)}" data-k="${escAttr(kikaku)}" aria-label="${escAttr(seibun)} ${escAttr(kikaku)} の外観を比べる">外観</button>` : "");
 }
 document.addEventListener("click", e => {
+  const a = e.target.closest(".ap-btn");
+  if (a) { openAppearance(a.dataset.s, a.dataset.k); return; }
   const b = e.target.closest(".hist-btn");
   if (b) openHistory(b.dataset.s, b.dataset.k);
 });
+
+// ===== 外観の比較（試作: data/appearance.json にある成分・規格だけ） =====
+const APPEAR = new Map();   // "成分|規格" → レコードの配列
+const APPEAR_MISSING = new Map();   // "成分|規格" → 外観データの無い品名
+async function loadAppearance() {
+  try {
+    const d = await fetchJSON("data/appearance.json");
+    for (const r of d.records) {
+      const k = `${r.product.seibun}|${r.product.kikaku}`;
+      if (!APPEAR.has(k)) APPEAR.set(k, []);
+      APPEAR.get(k).push(r);
+    }
+    for (const m of d.missing || []) {
+      const k = `${m.seibun}|${m.kikaku}`;
+      if (!APPEAR_MISSING.has(k)) APPEAR_MISSING.set(k, []);
+      APPEAR_MISSING.get(k).push(m.name);
+    }
+  } catch (e) { console.warn("外観データを読み込めませんでした", e); }
+}
+const apDlg = document.getElementById("appear");
+document.getElementById("appear-close").addEventListener("click", () => apDlg.close());
+apDlg.addEventListener("click", e => { if (e.target === apDlg) apDlg.close(); });
+// 色の目安（系統と濃さから。実物の色ではない）
+const AP_SWATCH = {
+  white: "#ffffff", yellow: "#f6e27a", orange: "#f5a45b", red: "#e0605a", pink: "#f4a6b8", purple: "#a77bd0",
+  blue: "#5b8fe0", turquoise: "#4fb8b0", green: "#6dbb6a", brown: "#a0714f", gray: "#a0a0a0", black: "#333333",
+};
+function apSwatch(part) {
+  let c = AP_SWATCH[part.family] || "#ccc";
+  const mix = { "淡": 0.45, "ごく淡": 0.7 }[part.tone] || 0;
+  if (mix && part.family !== "white") {
+    const n = parseInt(c.slice(1), 16), ch = sh => Math.round(((n >> sh) & 255) * (1 - mix) + 255 * mix);
+    c = `rgb(${ch(16)},${ch(8)},${ch(0)})`;
+  }
+  return `<span class="ap-sw" style="background:${c}" aria-hidden="true"></span>`;
+}
+function apNum(m, digits) { return m ? `${m.approx ? "約" : ""}${digits ? m.value.toFixed(digits) : m.value}` : "—"; }
+function apSize(sz) {
+  if (sz.diameter_mm) return `直径 ${apNum(sz.diameter_mm, 1)}`;
+  if (sz.length_mm) return `${apNum(sz.length_mm, 1)} × ${apNum(sz.width_mm, 1)}`;
+  return "—";
+}
+function apDiffs(r, ref) {
+  if (!ref || r === ref) return "";
+  const out = [];
+  if (r.dosage_form.form !== ref.dosage_form.form) out.push(`剤形（${r.dosage_form.form}）`);
+  const fam = x => x.color.parts.map(p => p.family).join("/");
+  if (fam(r) !== fam(ref)) out.push("色の系統");
+  else if (r.color.parts[0].name !== ref.color.parts[0].name) out.push("色の表記");
+  if (r.shape.outline !== ref.shape.outline) out.push(`形（${r.shape.outline}）`);
+  const d = r.size.max_dimension_mm - ref.size.max_dimension_mm;
+  if (Math.abs(d) >= 1.0) out.push(`長い辺 ${d > 0 ? "+" : "−"}${Math.abs(d).toFixed(1)}mm`);
+  if (r.mass_mg && ref.mass_mg) {
+    const q = (r.mass_mg.value - ref.mass_mg.value) / ref.mass_mg.value;
+    if (Math.abs(q) >= 0.15) out.push(`質量 ${q > 0 ? "+" : "−"}${Math.abs(q * 100).toFixed(0)}%`);
+  }
+  return out.length ? out.map(t => `<span class="ap-diff">${t}</span>`).join("") : `<span class="ap-same">ほぼ同じ</span>`;
+}
+function openAppearance(seibun, kikaku) {
+  const recs = [...(APPEAR.get(`${seibun}|${kikaku}`) || [])];
+  const isSen = r => r.product.kind === "先発品" || r.product.kind === "準先発品";
+  recs.sort((a, b) => isSen(b) - isSen(a) || a.product.name.localeCompare(b.product.name, "ja"));
+  const ref = recs.find(isSen);
+  document.getElementById("appear-title").textContent = `${seibun} ${kikaku} の外観`;
+  document.getElementById("appear-tbody").innerHTML = recs.map(r => {
+    const p = r.product, part = r.color.parts[0];
+    const imp = r.imprint.filter(i => i.target !== "包装").map(i => i.text).join(" / ") || "記載なし";
+    return `<tr class="${isSen(r) ? "ap-sen" : ""}">
+      <td class="ap-name">${p.name}${pmdaLink(p.yakka_code)}<div class="muted">${p.maker}</div></td>
+      <td data-label="種別" class="ap-nw">${p.kind}</td>
+      <td data-label="剤形">${r.dosage_form.form}</td>
+      <td data-label="色">${apSwatch(part)}${part.name}</td>
+      <td data-label="形" class="ap-nw">${r.shape.outline}</td>
+      <td data-label="大きさ (mm)" class="num ap-nw">${apSize(r.size)}</td>
+      <td data-label="厚さ (mm)" class="num">${apNum(r.size.thickness_mm, 1)}</td>
+      <td data-label="質量 (mg)" class="num">${apNum(r.mass_mg)}</td>
+      <td data-label="識別表示">${imp}</td>
+      <td data-label="先発品との違い">${isSen(r) ? '<span class="muted">基準</span>' : apDiffs(r, ref)}</td>
+    </tr>`;
+  }).join("");
+  const miss = APPEAR_MISSING.get(`${seibun}|${kikaku}`) || [];
+  const mEl = document.getElementById("appear-missing");
+  mEl.hidden = !miss.length;
+  mEl.textContent = miss.length ? `添付文書を取得できず未掲載: ${miss.join("、")}` : "";
+  apDlg.showModal();
+}
 
 const histDlg = document.getElementById("hist");
 document.getElementById("hist-close").addEventListener("click", () => histDlg.close());
@@ -1328,7 +1460,7 @@ async function loadManifest() {
   const tab = activeTab();
   setStatus(tab, "読み込み中…");
   try {
-    const m = await fetchJSON("data/manifest.json");
+    const [m] = await Promise.all([fetchJSON("data/manifest.json"), loadAppearance()]);
     VERSIONS = m.versions || [];
     COMPARES = m.compares || [];
     DIFFS    = m.diffs    || [];

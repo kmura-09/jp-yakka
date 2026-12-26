@@ -1,0 +1,187 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kmura-09.github.io/jp-yakka/schema/appearance.schema.json",
+  "title": "製剤の外観（性状） v0.1",
+  "description": "1品目の外観。正規化した値と添付文書の原文(raw)を両方持つ。詳細は APPEARANCE.md。",
+  "type": "object",
+  "required": ["schema_version", "product", "dosage_form", "provenance"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "const": "0.1" },
+
+    "product": {
+      "type": "object",
+      "required": ["yakka_code", "name"],
+      "additionalProperties": false,
+      "properties": {
+        "yakka_code": { "type": "string", "pattern": "^[0-9]{4}[0-9A-Z]{3}[A-Z][0-9A-Z]{4}$", "description": "薬価基準収載医薬品コード(12桁)" },
+        "yj_code": { "type": "string", "description": "YJコード(PMDA の検索に使う)" },
+        "name": { "type": "string", "description": "販売名" },
+        "seibun": { "type": "string" },
+        "kikaku": { "type": "string" },
+        "maker": { "type": "string" },
+        "kind": { "enum": ["先発品", "準先発品", "後発品", "後発品★", "その他"] }
+      }
+    },
+
+    "dosage_form": {
+      "type": "object",
+      "required": ["form"],
+      "additionalProperties": false,
+      "properties": {
+        "form": {
+          "enum": ["素錠", "フィルムコーティング錠", "糖衣錠", "口腔内崩壊錠", "チュアブル錠", "発泡錠", "分散錠", "溶解錠",
+                   "硬カプセル", "軟カプセル", "散", "細粒", "顆粒", "ドライシロップ", "その他"]
+        },
+        "release": { "enum": ["普通", "徐放", "腸溶"], "default": "普通" },
+        "orally_disintegrating": { "type": "boolean" },
+        "layers": { "type": "integer", "minimum": 1, "description": "二層錠なら2" },
+        "raw": { "type": "string", "description": "原文。例「素錠（割線入）」" }
+      }
+    },
+
+    "color": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "parts": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["part", "family"],
+            "additionalProperties": false,
+            "properties": {
+              "part": { "enum": ["全体", "キャップ", "ボディ", "上層", "下層", "コーティング", "内容物"] },
+              "family": { "$ref": "#/$defs/colorFamily" },
+              "tone": { "enum": ["濃", "普通", "淡", "ごく淡"] },
+              "name": { "type": "string", "description": "添付文書の色名。例「ごくうすい紅色」" }
+            }
+          }
+        },
+        "raw": { "type": "string" }
+      }
+    },
+
+    "shape": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "outline": {
+          "enum": ["円形", "だ円形", "長円形", "三角形", "四角形", "長方形", "五角形", "六角形", "八角形", "ひし形", "異形", "該当なし"],
+          "description": "上から見た輪郭(刻印・割線は含めない)。SPLSHAPE に相当"
+        },
+        "profile": { "enum": ["平らな面", "両凸", "片面凸", "不明"] },
+        "raw": { "type": "string" }
+      }
+    },
+
+    "size": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "diameter_mm": { "$ref": "#/$defs/measure" },
+        "length_mm": { "$ref": "#/$defs/measure", "description": "長径・全長" },
+        "width_mm": { "$ref": "#/$defs/measure", "description": "短径" },
+        "thickness_mm": { "$ref": "#/$defs/measure" },
+        "max_dimension_mm": { "type": "number", "description": "最も長い辺(比較用。直径または長径から計算)。SPLSIZE に相当" },
+        "raw": { "type": "string" }
+      }
+    },
+
+    "mass_mg": { "$ref": "#/$defs/measure" },
+    "capsule_size": { "type": "string", "description": "号数。例「3号」" },
+
+    "score": {
+      "type": "object",
+      "required": ["present"],
+      "additionalProperties": false,
+      "properties": {
+        "present": { "type": "boolean" },
+        "lines": { "type": "integer", "minimum": 0 },
+        "pieces": { "type": "integer", "minimum": 1, "description": "割線で分けられる数。割線なしは1。SPLSCORE に相当" },
+        "sides": { "enum": ["片面", "両面", "不明"] },
+        "raw": { "type": "string" }
+      }
+    },
+
+    "imprint": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["side", "text"],
+        "additionalProperties": false,
+        "properties": {
+          "target": { "enum": ["本体", "包装", "不明"], "default": "本体" },
+          "side": { "enum": ["表面", "裏面", "側面", "キャップ", "ボディ", "不明"] },
+          "method": { "enum": ["刻印", "印字", "不明"] },
+          "text": { "type": "string" },
+          "normalized": { "type": "string", "description": "記号を除き大文字・半角にしたもの(比較用)" }
+        }
+      }
+    },
+
+    "images": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["view", "url"],
+        "additionalProperties": false,
+        "properties": {
+          "view": { "enum": ["表面", "裏面", "側面", "その他"] },
+          "url": { "type": "string", "format": "uri" }
+        }
+      }
+    },
+
+    "taste": { "type": "string" },
+
+    "provenance": {
+      "type": "object",
+      "required": ["source", "document_id", "retrieved_at"],
+      "additionalProperties": false,
+      "properties": {
+        "source": { "enum": ["PMDA電子添文XML", "PMDA電子添文HTML", "添付文書PDF", "インタビューフォーム", "製薬企業提供", "現物の観察", "手入力"] },
+        "note": { "type": "string" },
+        "license": { "type": "string", "description": "このレコードを公開できる根拠(許諾の有無・範囲)" },
+        "document_id": { "type": "string", "description": "添付文書番号。例 1149019C1149_1_13" },
+        "revision": { "type": "string", "description": "例「2025年3月改訂(第4版)」" },
+        "retrieved_at": { "type": "string", "format": "date" },
+        "fields": {
+          "type": "object",
+          "description": "項目ごとの取り方。キーは color / shape / size など",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["method"],
+            "additionalProperties": false,
+            "properties": {
+              "method": { "enum": ["field", "text_rule", "image", "manual"] },
+              "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+              "needs_review": { "type": "boolean" },
+              "note": { "type": "string" }
+            }
+          }
+        }
+      }
+    }
+  },
+
+  "$defs": {
+    "colorFamily": {
+      "enum": ["white", "yellow", "orange", "red", "pink", "purple", "blue", "turquoise", "green", "brown", "gray", "black"],
+      "description": "SPLCOLOR と同じ12系統"
+    },
+    "measure": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "value": { "type": "number" },
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "approx": { "type": "boolean", "description": "原文に「約」がある" },
+        "raw": { "type": "string" }
+      },
+      "oneOf": [{ "required": ["value"] }, { "required": ["min", "max"] }]
+    }
+  }
+}

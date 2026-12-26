@@ -1,0 +1,59 @@
+{
+  "schema_version": "0.1",
+  "product": {
+    "yakka_code": "1149019F1560",
+    "name": "ロキソニン錠６０ｍｇ",
+    "seibun": "ロキソプロフェンナトリウム水和物",
+    "kikaku": "６０ｍｇ１錠",
+    "maker": "第一三共",
+    "kind": "先発品"
+  },
+  "dosage_form": {
+    "form": "素錠",
+    "release": "普通",
+    "orally_disintegrating": false,
+    "raw": "素錠（割線入）"
+  },
+  "color": {
+    "parts": [{ "part": "全体", "family": "pink", "tone": "ごく淡", "name": "ごくうすい紅色" }],
+    "raw": "ごくうすい紅色"
+  },
+  "shape": {
+    "outline": "円形",
+    "profile": "不明",
+    "raw": "（外形は画像のみ: 表面・裏面・側面）"
+  },
+  "size": {
+    "diameter_mm": { "value": 9.1, "raw": "9.1mm" },
+    "thickness_mm": { "value": 3.3, "approx": true, "raw": "約3.3mm" },
+    "max_dimension_mm": 9.1,
+    "raw": "直径 9.1mm / 厚さ 約3.3mm"
+  },
+  "mass_mg": { "value": 250, "approx": true, "raw": "約250mg" },
+  "score": { "present": true, "lines": 1, "pieces": 2, "sides": "不明", "raw": "割線入" },
+  "imprint": [
+    { "target": "本体", "side": "不明", "method": "不明", "text": "SANKYO", "normalized": "SANKYO" },
+    { "target": "本体", "side": "不明", "method": "不明", "text": "157", "normalized": "157" }
+  ],
+  "images": [
+    { "view": "表面", "url": "https://www.pmda.go.jp/PmdaSearch/iyakuDetail/SimpleImageGIF/430574_1149019C1149_1_13/430574_1149019C1149_1_13_fig01" },
+    { "view": "裏面", "url": "https://www.pmda.go.jp/PmdaSearch/iyakuDetail/SimpleImageGIF/430574_1149019C1149_1_13/430574_1149019C1149_1_13_fig02" },
+    { "view": "側面", "url": "https://www.pmda.go.jp/PmdaSearch/iyakuDetail/SimpleImageGIF/430574_1149019C1149_1_13/430574_1149019C1149_1_13_fig03" }
+  ],
+  "provenance": {
+    "source": "PMDA電子添文HTML",
+    "note": "仕様説明のための記入例。添付文書の内容を公開データとして配布するものではない（APPEARANCE.md 5章）",
+    "document_id": "1149019C1149_1_13",
+    "revision": "2025年3月改訂(第4版)",
+    "retrieved_at": "2026-12-26",
+    "fields": {
+      "dosage_form": { "method": "text_rule", "confidence": 0.95, "note": "「素錠（割線入）」から剤形と割線を分離" },
+      "color": { "method": "text_rule", "confidence": 0.9, "note": "「ごくうすい紅色」→ pink / ごく淡" },
+      "shape": { "method": "image", "confidence": 0.5, "needs_review": true, "note": "輪郭は画像のみ。直径の記載から円形と推定" },
+      "size": { "method": "field", "confidence": 1 },
+      "mass_mg": { "method": "field", "confidence": 1 },
+      "score": { "method": "text_rule", "confidence": 0.8, "note": "割線の本数・面は画像で要確認" },
+      "imprint": { "method": "field", "confidence": 0.9, "needs_review": true, "note": "表裏・刻印/印字の区別は画像で要確認" }
+    }
+  }
+}
