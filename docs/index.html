@@ -251,6 +251,12 @@
   }
   .hist-head { display: flex; align-items: center; gap: 10px; padding: 14px 18px 8px; flex-wrap: wrap; }
   .hist-head h2 { font-size: 16px; margin-right: auto; }
+  @media (max-width: 640px) {
+    .hist-head { display: grid; grid-template-columns: 1fr auto; padding: 12px 12px 6px; }
+    .hist-head h2 { font-size: 15px; }
+    .hist-head select { grid-column: 1 / -1; grid-row: 2; width: 100%; }
+    .hist-close { grid-column: 2; grid-row: 1; }
+  }
   .hist-head select { padding: 5px 8px; font-size: 14px; border: 1px solid #ccc; border-radius: 4px; max-width: 100%; }
   .hist-close { border: none; background: none; font-size: 22px; line-height: 1; cursor: pointer; color: #555; padding: 2px 6px; }
   .hist-body { padding: 0 18px 18px; overflow: auto; max-height: calc(92vh - 60px); }
@@ -262,6 +268,7 @@
   .hist-chart .axis text { font-size: 11px; fill: var(--text-secondary); }
   .hist-chart .grid line { stroke: var(--grid); }
   .hist-tip {
+    max-width: 100%; white-space: normal !important;
     position: absolute; pointer-events: none; background: #fff; border: 1px solid #d1d5db; border-radius: 6px;
     padding: 6px 9px; font-size: 12px; box-shadow: 0 2px 8px rgba(0,0,0,.12); white-space: nowrap; display: none;
   }
@@ -992,6 +999,14 @@ async function openHistory(seibun, kikaku) {
   renderHistory(sel.value);
 }
 
+// 画面の回転やウィンドウ幅の変更に合わせて描き直す（幅が変わったときだけ）
+let histLastW = 0;
+new ResizeObserver(([e]) => {
+  const w = Math.round(e.contentRect.width);
+  if (w === histLastW) return;
+  histLastW = w;
+  if (histDlg.open && !document.getElementById("hist-content").hidden) renderHistory(document.getElementById("hist-kikaku").value);
+}).observe(document.getElementById("hist-chart"));
 function renderHistory(kikaku) {
   const items = histItems.filter(it => it.k === kikaku);
   const sen = items.filter(it => it.t === "sen" || it.t === "jun");
@@ -1008,19 +1023,29 @@ function renderHistory(kikaku) {
 
   // 凡例
   document.getElementById("hist-legend").innerHTML =
-    (sen.length ? `<span><span class="sw" style="background:var(--series-1)"></span>先発品</span>` : "") +
+    sen.map((it, i) => `<span><span class="sw" style="background:var(--series-1)"></span>${sen.length > 1 ? `先発${i + 1}: ` : "先発品: "}${it.n}</span>`).join("") +
     (gen.length ? `<span><span class="sw" style="background:var(--series-2)"></span>後発品の最安</span>
                    <span><span class="sw band" style="background:var(--series-2)"></span>後発品の価格帯（最安〜最高）</span>` : "");
 
   // ---- SVG（段階状の線: 薬価は次の版まで据え置き） ----
   const box = document.getElementById("hist-chart");
-  const W = Math.max(320, box.clientWidth || 860), H = 280;
-  const m = { t: 12, r: W < 500 ? 78 : 118, b: 26, l: 52 };
+  const W = Math.max(280, box.clientWidth || 860), H = W < 500 ? 240 : 280;
   const xs = histDates.map(parseYmd);
   const x0 = xs[0].getTime(), x1 = xs[n - 1].getTime();
   const X = t => m.l + (t - x0) / (x1 - x0) * (W - m.l - m.r);
   const all = [...sen.flatMap(it => it.p), ...genMax].filter(v => v != null);
   const yMax = niceMax(Math.max(...all, 1));
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map(f => yMax * f);
+  // 線の右端のラベルは短い識別名だけにする（品名は凡例・ツールチップ・表で見せる）
+  const endLabels = [];
+  sen.forEach((it, i) => endLabels.push({ it, text: sen.length > 1 ? `先発${i + 1}` : "先発" }));
+  if (gen.length) endLabels.push({ gen: true, text: "後発 最安" });
+  // 文字幅を実測して余白を決める（フォントや画面幅が違っても見切れないように）
+  const m = {
+    t: 12, b: 26,
+    l: Math.ceil(Math.max(...ticks.map(v => textWidth(fmtAxisYen(v))))) + 10,
+    r: Math.ceil(Math.max(0, ...endLabels.map(l => textWidth(l.text)))) + 12,
+  };
   const Y = v => m.t + (1 - v / yMax) * (H - m.t - m.b);
   const stepPath = vals => {
     let d = "", pen = false;
@@ -1047,13 +1072,16 @@ function renderHistory(kikaku) {
     }
     return d;
   };
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map(f => yMax * f);
   const years = [...new Set(xs.map(d => d.getFullYear()))];
+  // 狭い画面では年ラベルを間引く
+  const yearStep = (W - m.l - m.r) / Math.max(1, years.length) < 40 ? 2 : 1;
   const lastIdx = vals => { for (let i = n - 1; i >= 0; i--) if (vals[i] != null) return i; return -1; };
   // 線の右端に名前を直接書く（4本以下のとき）
   const labels = [];
-  if (sen.length <= 3) sen.forEach(it => { const i = lastIdx(it.p); if (i >= 0) labels.push({ y: Y(it.p[i]), x: X(xs[i].getTime()), text: shortName(it.n, W < 500 ? 6 : 9), cls: 1 }); });
-  if (gen.length) { const i = lastIdx(genMin); if (i >= 0) labels.push({ y: Y(genMin[i]), x: X(xs[i].getTime()), text: "後発 最安", cls: 2 }); }
+  endLabels.forEach(l => {
+    const vals = l.gen ? genMin : l.it.p, i = lastIdx(vals);
+    if (i >= 0) labels.push({ y: Y(vals[i]), x: X(xs[i].getTime()), text: l.text });
+  });
   labels.sort((a, b) => a.y - b.y);
   for (let i = 1; i < labels.length; i++) if (labels[i].y - labels[i - 1].y < 13) labels[i].y = labels[i - 1].y + 13;
 
@@ -1062,8 +1090,8 @@ function renderHistory(kikaku) {
     <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${escAttr(kikaku)} の薬価の推移。詳細は下の表を参照">
       <g class="grid">${ticks.map(v => `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}"/>`).join("")}</g>
       <g class="axis">
-        ${ticks.map(v => `<text x="${m.l - 6}" y="${Y(v) + 4}" text-anchor="end">${fmtYen(v)}</text>`).join("")}
-        ${years.map(yr => { const t = new Date(yr, 0, 1).getTime(); return t >= x0 && t <= x1 ? `<text x="${X(t)}" y="${H - 6}" text-anchor="middle">${yr}</text>` : ""; }).join("")}
+        ${ticks.map(v => `<text x="${m.l - 6}" y="${Y(v) + 4}" text-anchor="end">${fmtAxisYen(v)}</text>`).join("")}
+        ${years.map(yr => { const t = new Date(yr, 0, 1).getTime(); return t >= x0 && t <= x1 && yr % yearStep === 0 ? `<text x="${X(t)}" y="${H - 6}" text-anchor="middle">${yr}</text>` : ""; }).join("")}
       </g>
       ${gen.length ? `<path d="${bandPath()}" fill="var(--series-2)" opacity=".18"/>
         <path d="${stepPath(genMin)}" fill="none" stroke="var(--series-2)" stroke-width="2" stroke-linejoin="round"/>` : ""}
@@ -1089,7 +1117,8 @@ function renderHistory(kikaku) {
     tip.innerHTML = `<b>${ymdLabel(histDates[bi])}</b>${rows || "<div>収載なし</div>"}`;
     tip.style.display = "block";
     const px = cx * r.width / W;
-    tip.style.left = Math.min(px + 12, r.width - tip.offsetWidth - 4) + "px";
+    const tw = tip.offsetWidth;
+    tip.style.left = Math.max(0, px + 12 + tw <= r.width ? px + 12 : px - 12 - tw) + "px";
     tip.style.top = "8px";
   };
   hit.addEventListener("pointermove", show);
@@ -1113,11 +1142,20 @@ function renderHistory(kikaku) {
     </tr>`;
   }).join("");
 }
+const _measureCtx = document.createElement("canvas").getContext("2d");
+function textWidth(t) {
+  _measureCtx.font = `11px ${getComputedStyle(document.body).fontFamily}`;
+  return _measureCtx.measureText(t).width;
+}
+// 縦軸は短く: 1万円以上は「20万円」「1.5万円」
+function fmtAxisYen(v) {
+  if (v >= 10000) return `${+(v / 10000).toFixed(1)}万円`;
+  return fmtYen(v);
+}
 function niceMax(v) {
   const p = 10 ** Math.floor(Math.log10(v)), f = v / p;
   return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
 }
-function shortName(s, max = 9) { return s.length > max ? s.slice(0, max) + "…" : s; }
 
 // ===== 初期化: manifest.json からバージョン一覧を読み込み、表示中のタブだけ初期化 =====
 async function loadManifest() {
