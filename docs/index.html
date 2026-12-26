@@ -128,7 +128,26 @@
   .down { color: #1d4ed8; font-weight: 600; }
   .same-label { color: #9d174d; font-weight: 600; }
 
-  .empty { text-align: center; padding: 40px; color: #aaa; display: none; }
+  .empty { text-align: center; padding: 40px; color: #666; display: none; }
+
+  /* 列幅: 品名・成分名が1〜2文字ずつ折り返さないよう最小幅を確保 */
+  th.w-kubun, td.w-kubun { white-space: nowrap; }
+  th.w-name   { min-width: 11em; }
+  th.w-kikaku { min-width: 7em; }
+  th.w-maker  { min-width: 7em; }
+  th.w-names  { min-width: 16em; }
+  .gen-name { font-size: 12px; line-height: 1.5; }
+  .gen-name .p { color: #666; white-space: nowrap; }
+  .muted { color: #666; font-weight: 400; font-size: 12px; }
+  .sp-label { display: none; }
+
+  .note {
+    padding: 8px 20px; font-size: 12px; color: #444; line-height: 1.6;
+    background: #fff; border-bottom: 1px solid #eee;
+  }
+  .note b { color: #222; }
+  .stat-hint { font-size: 11px; color: #555; align-self: center; }
+  .only-sp { display: none; }
   .panel { display: none; }
   .panel.active { display: block; }
 
@@ -173,24 +192,40 @@
       margin-bottom: 10px;
       padding: 10px 12px;
       display: grid;
-      grid-template-columns: 1fr auto;
+      grid-template-columns: minmax(0, 1fr) auto;
       gap: 2px 8px;
       border: none;
     }
+    .stats-bar { flex-wrap: wrap; }
+    .stats-bar .clickable-stat { flex: 1 1 30%; min-width: 0; }
+    .stat-hint { flex-basis: 100%; text-align: center; }
+    .note { padding: 8px 12px; }
+    .sp-label { display: block; font-size: 10px; color: #666; font-weight: 400; }
     tbody td {
       padding: 2px 0;
       border: none;
       font-size: 13px;
     }
     /* カード内の役割をdata属性で制御 */
-    td.card-main  { font-weight: 600; font-size: 14px; grid-column: 1; }
-    td.card-sub   { color: #666; font-size: 12px; grid-column: 1; }
-    td.card-price { text-align: right; font-weight: 700; font-size: 15px; grid-column: 2; grid-row: 1 / 3; align-self: center; }
-    td.card-badge { grid-column: 1; }
-    td.card-diff  { grid-column: 2; text-align: right; font-size: 13px; align-self: end; }
+    td { overflow-wrap: anywhere; }
+    td.card-main  { font-weight: 600; font-size: 14px; grid-column: 1; grid-row: 1; }
+    td.card-sub   { color: #555; font-size: 12px; grid-column: 1; grid-row: 2; }
+    td.card-price { text-align: right; font-weight: 700; font-size: 15px; grid-column: 2; grid-row: 1; }
+    td.card-old   { text-align: right; font-size: 12px; color: #555; grid-column: 2; grid-row: 2; }
+    td.card-badge { grid-column: 1; grid-row: 3; }
+    td.card-diff  { grid-column: 2; grid-row: 3; text-align: right; font-size: 13px; align-self: end; }
     .hide-sp { display: none; }
+    .only-sp { display: block !important; }
     td.card-names { display: block !important; grid-column: 1 / -1; padding-top: 4px; border-top: 1px solid #f0f0f0; margin-top: 2px; }
-    td.card-names div { white-space: normal !important; font-size: 11px; }
+    td.card-names .gen-name { font-size: 11px; }
+
+    /* 先発・後発比較カード: 先発 / 最安後発 / 差額 を横並びで必ず見せる */
+    tr.cmp { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    tr.cmp td.card-main, tr.cmp td.card-sub { grid-column: 1 / -1; }
+    tr.cmp td.cmp-price { grid-row: 3; text-align: left; font-size: 14px; font-weight: 600; padding-top: 6px; }
+    tr.cmp td.cmp-sen  { grid-column: 1; }
+    tr.cmp td.cmp-gen  { grid-column: 2; }
+    tr.cmp td.cmp-diff { grid-column: 3; text-align: right; font-size: 15px; }
   }
 </style>
 </head>
@@ -229,20 +264,24 @@
     <div class="spacer"></div>
     <select id="compare-version" aria-label="比較する収載日"></select>
   </div>
+  <div class="note">
+    <b>差額</b> ＝ 先発品の薬価 − いちばん安い後発品の薬価（同じ成分・規格の1単位あたり、円）。
+    プラスなら後発品に切り替えるとその分安くなります。薬価だけの比較で、切り替えてよいかどうかを示すものではありません。
+  </div>
   <div id="compare-stats" class="stats-bar"></div>
   <div id="compare-sub" class="sub-bar" aria-live="polite"></div>
   <div class="table-wrap">
     <table>
       <thead><tr>
-        <th data-ccol="kubun" class="hide-sp">区分</th>
-        <th data-ccol="seibun">成分名</th>
-        <th data-ccol="kikaku" class="hide-sp">規格</th>
-        <th data-ccol="senpatu_hinmei">先発品名</th>
-        <th data-ccol="senpatu_maker" class="hide-sp">メーカー</th>
+        <th data-ccol="kubun" class="hide-sp w-kubun">区分</th>
+        <th data-ccol="seibun" class="w-name">成分名</th>
+        <th data-ccol="kikaku" class="hide-sp w-kikaku">規格</th>
+        <th data-ccol="senpatu_hinmei" class="w-name">先発品名</th>
+        <th data-ccol="senpatu_maker" class="hide-sp w-maker">メーカー</th>
         <th data-ccol="senpatu_yakka">先発薬価</th>
         <th data-ccol="kouhatsu_min">最安後発</th>
-        <th class="hide-sp">後発品名（安い順）</th>
-        <th data-ccol="diff">差額</th>
+        <th class="hide-sp w-names">後発品名（安い順）</th>
+        <th data-ccol="diff">差額（先発−最安後発）</th>
       </tr></thead>
       <tbody id="compare-tbody"></tbody>
     </table>
@@ -272,16 +311,17 @@
     <div class="spacer"></div>
     <select id="diff-version" aria-label="比較する改定"></select>
   </div>
+  <div class="note">選択した2つの収載日のあいだで、薬価が変わった品目・新しく載った品目・削除された品目を表示します。差額 ＝ 改定後 − 改定前（円）。</div>
   <div id="diff-stats" class="stats-bar"></div>
   <div id="diff-sub" class="sub-bar" aria-live="polite"></div>
   <div class="table-wrap">
     <table>
       <thead><tr>
-        <th data-dcol="kubun" class="hide-sp">区分</th>
-        <th data-dcol="seibun" class="hide-sp">成分名</th>
-        <th data-dcol="hinmei">品名</th>
-        <th data-dcol="kikaku" class="hide-sp">規格</th>
-        <th data-dcol="maker" class="hide-sp">メーカー</th>
+        <th data-dcol="kubun" class="hide-sp w-kubun">区分</th>
+        <th data-dcol="seibun" class="hide-sp w-name">成分名</th>
+        <th data-dcol="hinmei" class="w-name">品名</th>
+        <th data-dcol="kikaku" class="hide-sp w-kikaku">規格</th>
+        <th data-dcol="maker" class="hide-sp w-maker">メーカー</th>
         <th class="hide-sp">種別</th>
         <th>変更</th>
         <th data-dcol="yakka_old">改定前</th>
@@ -316,15 +356,19 @@
     <div class="spacer"></div>
     <select id="version" aria-label="収載日"></select>
   </div>
+  <div class="note">
+    種別の見かた：<span class="badge b-sen">先発品</span> <span class="badge b-jun">準先発品</span>（先発品に準じる扱いの品目）
+    <span class="badge b-gen">後発品</span> <span class="badge b-star">後発品★</span>（後発品のうち加算対象外の品目）
+  </div>
   <div id="list-sub" class="sub-bar" aria-live="polite"></div>
   <div class="table-wrap">
     <table>
       <thead><tr>
-        <th data-col="kubun" class="hide-sp">区分</th>
-        <th data-col="seibun">成分名</th>
-        <th data-col="hinmei">品名</th>
-        <th data-col="kikaku" class="hide-sp">規格</th>
-        <th data-col="maker" class="hide-sp">メーカー</th>
+        <th data-col="kubun" class="hide-sp w-kubun">区分</th>
+        <th data-col="seibun" class="w-name">成分名</th>
+        <th data-col="hinmei" class="w-name">品名</th>
+        <th data-col="kikaku" class="hide-sp w-kikaku">規格</th>
+        <th data-col="maker" class="hide-sp w-maker">メーカー</th>
         <th>種別</th>
         <th data-col="yakka">薬価</th>
       </tr></thead>
@@ -420,6 +464,13 @@ function kindBadge(r) {
   const [cls, label] = map[kindOf(r)];
   return label ? `<span class="badge ${cls}">${label}</span>` : "";
 }
+// 金額表示: 桁区切り、不要な小数点以下(.0)は省く。例 66114 → "66,114円", 5.9 → "5.9円"
+function fmtYen(v, { sign = false } = {}) {
+  if (v == null || Number.isNaN(v)) return "—";
+  const s = Math.abs(v).toLocaleString("ja-JP", { maximumFractionDigits: 2 });
+  const pre = v < 0 ? "−" : (sign && v > 0 ? "+" : "");
+  return `${pre}${s}円`;
+}
 function sortRows(arr, col, dir) {
   return [...arr].sort((a, b) => {
     const av = a[col] ?? "", bv = b[col] ?? "";
@@ -438,7 +489,7 @@ window.addEventListener("scroll", () => {
 function genNames(list) {
   if (!list || list.length === 0) return "—";
   return list.map(g =>
-    `<div style="font-size:12px;white-space:nowrap">${g.hinmei} <span style="color:#888">${g.yakka.toFixed(1)}円</span></div>`
+    `<div class="gen-name">${g.hinmei} <span class="p">${fmtYen(g.yakka)}</span></div>`
   ).join("");
 }
 
@@ -485,6 +536,7 @@ async function loadCompare(entry) {
     ${stat("rev",  rev,  "後発の方が高い")}
     ${nFlipped  ? stat("flipped",  nFlipped,  "今回から後発≧先発 ▶", "border-left:3px solid #b91c1c;padding-left:12px", "color:#b91c1c", "color:#b91c1c;font-weight:600") : ""}
     ${nRestored ? stat("restored", nRestored, "今回から後発が再び安く ▶", "border-left:3px solid #1d4ed8;padding-left:12px", "color:#1d4ed8", "color:#1d4ed8;font-weight:600") : ""}
+    <span class="stat-hint">数字を押すと、その品目だけに絞り込めます</span>
   `;
   document.querySelectorAll("#compare-stats .clickable-stat").forEach(el => {
     el.addEventListener("click", () => {
@@ -533,32 +585,32 @@ function renderCompare() {
     const diff   = isFlipped ? r.new_diff : r.diff;
 
     const senCell = isFlipped
-      ? `<span class="down">${senOld?.toFixed(1)}</span> → <b>${senNew?.toFixed(1)} 円</b>`
-      : `${senNew?.toFixed(1)} 円`;
+      ? `<span class="muted">前回 ${fmtYen(senOld)} →</span> <b>${fmtYen(senNew)}</b>`
+      : fmtYen(senNew);
     const genCell = isFlipped
-      ? `<span class="down">${genOld?.toFixed(1)}</span> → <b>${genNew?.toFixed(1)} 円</b>`
-      : `${genNew?.toFixed(1)} 円`;
+      ? `<span class="muted">前回 ${fmtYen(genOld)} →</span> <b>${fmtYen(genNew)}</b>`
+      : fmtYen(genNew);
 
     let diffCell;
     if (diff === 0 || r.dougaku) {
       diffCell = `<span class="same-label">同額</span>`;
     } else if (diff > 0) {
-      diffCell = `<span class="up">+${diff.toFixed(1)} 円</span>`;
+      diffCell = `<span class="up">${fmtYen(diff, { sign: true })}</span>`;
     } else {
-      diffCell = `<span class="down">${diff.toFixed(1)} 円</span>`;
+      diffCell = `<span class="down">${fmtYen(diff)}</span>`;
     }
     const typeLabel = r.senpatu_type === "準先発品"
       ? `<span class="badge b-jun">準先発品</span>` : `<span class="badge b-sen">先発品</span>`;
-    return `<tr>
-      <td class="hide-sp">${r.kubun}</td>
-      <td class="card-main">${r.seibun} <span style="font-weight:400;color:#888;font-size:12px">${r.kikaku}</span></td>
+    return `<tr class="cmp">
+      <td class="hide-sp w-kubun">${r.kubun}</td>
+      <td class="card-main">${r.seibun}<span class="only-sp muted">${r.kikaku}</span></td>
       <td class="hide-sp">${r.kikaku}</td>
-      <td class="card-sub">${r.senpatu_hinmei} ${typeLabel}</td>
+      <td class="card-sub">${r.senpatu_hinmei} ${typeLabel}<span class="only-sp muted">${r.senpatu_maker}</span></td>
       <td class="hide-sp">${r.senpatu_maker}</td>
-      <td class="num card-price">${senCell}</td>
-      <td class="num">最安後発 ${genCell}</td>
+      <td class="num cmp-price cmp-sen"><span class="sp-label">先発</span>${senCell}</td>
+      <td class="num cmp-price cmp-gen"><span class="sp-label">最安後発</span>${genCell}</td>
       <td class="hide-sp card-names">${genNames(r.kouhatsu_list)}</td>
-      <td class="num card-diff">${diffCell}</td>
+      <td class="num cmp-price cmp-diff"><span class="sp-label">差額</span>${diffCell}</td>
     </tr>`;
   }).join("");
   document.getElementById("empty-compare").style.display = cmpFiltered.length === 0 ? "block" : "none";
@@ -656,24 +708,24 @@ function renderDiff() {
   document.getElementById("diff-sub").textContent = `${diffFiltered.length.toLocaleString()} 件表示`;
   document.getElementById("diff-tbody").innerHTML = slice.map(r => {
     const [cls, label] = diffBadgeMap[diffTypeOf(r)];
-    const oldCell = r._type === "added"   ? "—" : (r.yakka_old?.toFixed(1) + " 円" ?? "—");
-    const newCell = r._type === "removed" ? "—" : (r.yakka?.toFixed(1)     + " 円" ?? "—");
+    const oldCell = r._type === "added"   ? "—" : fmtYen(r.yakka_old);
+    const newCell = r._type === "removed" ? "—" : fmtYen(r.yakka);
     let deltaCell = "—";
     if (r.delta != null) {
-      const sign = r.delta > 0 ? "+" : "";
-      deltaCell = `<span class="${r.delta > 0 ? "up" : "down"}">${sign}${r.delta.toFixed(1)}</span>`;
+      deltaCell = `<span class="${r.delta > 0 ? "up" : "down"}">${fmtYen(r.delta, { sign: true })}</span>`;
     }
     return `<tr>
-      <td class="hide-sp">${r.kubun}</td>
+      <td class="hide-sp w-kubun">${r.kubun}</td>
       <td class="hide-sp">${r.seibun}</td>
       <td class="card-main">${r.hinmei}</td>
+      <td class="only-sp card-sub">${r.seibun} ${r.kikaku} · ${r.maker}</td>
       <td class="hide-sp">${r.kikaku}</td>
       <td class="hide-sp">${r.maker}</td>
       <td class="hide-sp">${kindBadge(r)}</td>
       <td class="card-badge"><span class="badge ${cls}">${label}</span></td>
-      <td class="num card-price">${newCell}</td>
-      <td class="num card-sub">前回 ${oldCell}</td>
-      <td class="num card-diff">${deltaCell}</td>
+      <td class="num card-old"><span class="sp-label">改定前</span>${oldCell}</td>
+      <td class="num card-price"><span class="sp-label">改定後</span>${newCell}</td>
+      <td class="num card-diff"><span class="sp-label">差額</span>${deltaCell}</td>
     </tr>`;
   }).join("");
   document.getElementById("empty-diff").style.display = diffFiltered.length === 0 ? "block" : "none";
@@ -742,13 +794,13 @@ function renderList() {
   document.getElementById("list-sub").textContent =
     `${listFiltered.length.toLocaleString()} 件 / 全 ${allRecords.length.toLocaleString()} 件`;
   document.getElementById("list-tbody").innerHTML = slice.map(r => `<tr>
-    <td class="hide-sp">${r.kubun}</td>
+    <td class="hide-sp w-kubun">${r.kubun}</td>
+    <td class="card-sub">${r.seibun}<span class="only-sp muted">${r.kikaku} · ${r.maker}</span></td>
     <td class="card-main">${r.hinmei}</td>
-    <td class="card-sub">${r.seibun} <span style="color:#aaa">${r.kikaku}</span></td>
     <td class="hide-sp">${r.kikaku}</td>
     <td class="hide-sp">${r.maker}</td>
     <td class="card-badge">${kindBadge(r)}</td>
-    <td class="num card-price">${r.yakka != null ? r.yakka.toFixed(1) + " 円" : ""}</td>
+    <td class="num card-price">${fmtYen(r.yakka)}</td>
   </tr>`).join("");
   document.getElementById("empty-list").style.display = listFiltered.length === 0 ? "block" : "none";
 }
