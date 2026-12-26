@@ -1,21 +1,26 @@
 #!/usr/bin/env python3
-"""製剤の外観（試作）: 転記表から docs/data/appearance.json を作る。
+"""製剤の外観: 手元の電子添文 XML（.cache/pmda/xml/）から docs/data/appearance.json を作る。
 
-外観の値は、PMDA の添付文書 PDF（2026-12-26 取得）の「3.2 製剤の性状」から
-Claude が文字と画像を見て転記したもの。人の確認前なので needs_review=True。
-大きさ・色などの事実だけを持ち、添付文書の文章・画像は再配布しない
-（schema/APPEARANCE.md 5章）。
+XML は scripts/appearance_fetch.py で、成分を指定して少しずつ取る（PMDA は自動巡回を認めていない）。
+値は scripts/appearance_from_xml.py の規則で取り出す（LLM は使わない）。人の確認前なので needs_review=True。
+大きさ・色などの事実だけを持ち、添付文書の文章・画像・原文(raw)は公開データに入れない
+（schema/APPEARANCE.md「公開データの決まり」）。
+
+下の ROWS は、試作の25品目を Claude が PDF から手で転記した値。抽出規則の検証（--eval）と、
+XML に値が無いとき（寸法が図の中にしかない場合など）の補完にだけ使う。
 
 使い方: python3 scripts/build_appearance.py [リポジトリのルート]
 """
+import collections
 import glob
 import json
 import os
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
 ROOT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), "..")
-RETRIEVED = "2026-12-26"
 LICENSE = "事実情報（剤形・色・大きさ・質量・識別表示）のみ抽出。添付文書の文章・画像は再配布しない"
 
 # 列: 薬価コード, 添付文書番号, 剤形, 色名, 輪郭, 直径 or (長径,短径), 厚さ, 質量, 割線, 識別表示[(面, 文字, 対象)], 約の項目, 輪郭の出どころ
@@ -55,12 +60,42 @@ ROWS = [
     ("1179045F8052", "672173_1179045F8052_1_01", "素錠", "微赤白色", "円形", 5.0, 2.2, 53.3, None, [("不明", "アリピ 1 アメル", "本体")], "dtm", "infer"),
 ]
 
-# 添付文書の色名 → (系統, 濃さ)。APPEARANCE.md 3.1 の対応表
-COLOR = {
-    "白色": ("white", "普通"), "白色～帯黄白色": ("white", "普通"), "ごく薄い黄白色": ("white", "普通"),
-    "微赤白色": ("white", "普通"), "うすい赤色": ("red", "淡"), "淡赤色": ("red", "淡"),
-    "淡紅色": ("pink", "淡"), "微黄色": ("yellow", "ごく淡"),
-}
+def color_family(name):
+    """添付文書の色名 → (系統, 濃さ)。APPEARANCE.md 3.1 の対応表を規則にしたもの"""
+    n = name.split("~")[0].split("～")[0]
+    if re.search(r"(赤白|黄白|帯黄白|乳白|灰白)色$", n) or n.endswith("白色"):
+        fam = "gray" if "灰白" in n else "white"
+    elif "紅" in n or "ピンク" in n:
+        fam = "pink"
+    elif "赤紫" in n or "紫" in n:
+        fam = "purple"
+    elif "赤" in n:
+        fam = "red"
+    elif "橙" in n or "だいだい" in n:
+        fam = "orange"
+    elif "黄緑" in n or "緑" in n:
+        fam = "turquoise" if "青緑" in n else "green"
+    elif "青" in n:
+        fam = "blue"
+    elif "黄" in n:
+        fam = "yellow"
+    elif "褐" in n or "茶" in n:
+        fam = "brown"
+    elif "灰" in n:
+        fam = "gray"
+    elif "黒" in n:
+        fam = "black"
+    else:
+        return None, None
+    if fam == "white":
+        tone = "普通"
+    elif re.match(r"(ごく|微)", n):
+        tone = "ごく淡"
+    elif re.match(r"(淡|うすい|薄い)", n):
+        tone = "淡"
+    else:
+        tone = "普通"
+    return fam, tone
 
 
 def norm_imprint(t):
@@ -81,59 +116,120 @@ def latest_yakka():
 
 
 def build():
+    import appearance_from_xml as X
     yakka = latest_yakka()
+    by9 = collections.defaultdict(list)
+    for c, p in yakka.items():
+        by9[c[:9]].append(p)
+    manual = {r[0]: r for r in ROWS}
+    lists = {}
+    for f in glob.glob(os.path.join(ROOT, ".cache/pmda/lists/*.json")):
+        with open(f, encoding="utf-8") as fh:
+            j = json.load(fh)
+        lists.update({d: j["retrieved_at"] for d in j["docs"]})
+
+    got = {}
+    for z in sorted(glob.glob(os.path.join(ROOT, ".cache/pmda/xml/*.zip"))):
+        for yj, v in X.extract_zip(z).items():
+            # 同じ品目が複数の文書にあれば、版の新しいほう
+            if yj not in got or v["doc"] > got[yj]["doc"]:
+                got[yj] = v
+
     out = []
-    for code, doc, form, cname, outline, dim, th, mass, score, imprints, approx, outline_src in ROWS:
-        p = yakka.get(code)
-        if p is None:
-            print(f"警告: {code} が最新の薬価データにありません", file=sys.stderr)
+    for yj, v in sorted(got.items()):
+        price = yakka.get(yj)
+        grp = by9.get(yj[:9], [])
+        if price is None and not grp:
+            continue   # 薬価収載が無い（販売中止など）
+        base = price or grp[0]
+        if base["kubun"] != "内用薬":
             continue
-        fam, tone = COLOR[cname]
-        size = {}
-        if isinstance(dim, tuple):
-            size["length_mm"] = measure(dim[0], "d" in approx)
-            size["width_mm"] = measure(dim[1], "d" in approx)
-            size["max_dimension_mm"] = dim[0]
+        if price is not None:
+            kind = price["senpatu"] or {"★": "後発品★"}.get(price["kouhatsu"], price["kouhatsu"]) or "その他"
+            maker = price["maker"] or v["maker"]
         else:
-            size["diameter_mm"] = measure(dim, "d" in approx)
-            size["max_dimension_mm"] = dim
-        size["thickness_mm"] = measure(th, "t" in approx)
+            # 統一名収載の後発品（薬価表では1行にまとまっている）
+            kind, maker = "後発品", v["maker"]
+        m = manual.get(yj)
+        name = X.nfkc(v["name"])
+        form = "口腔内崩壊錠" if re.search(r"OD錠|口腔内崩壊", name) else v.get("form")
+        if m and not form:
+            form = m[2]
+        if not form or not v.get("color"):
+            continue   # 錠剤・カプセル以外（散剤など）や、性状が読めないもの
+        fam, tone = color_family(v["color"])
+        if fam is None:
+            continue
+        ap = v.get("approx", set())
+        size = {}
+        if "length" in v:
+            size["length_mm"] = measure(v["length"], "size" in ap)
+            size["width_mm"] = measure(v["width"], "size" in ap)
+            size["max_dimension_mm"] = v["length"]
+        elif v.get("diameter"):
+            size["diameter_mm"] = measure(v["diameter"], "size" in ap)
+            size["max_dimension_mm"] = v["diameter"]
+        size_src = "field"
+        if not size and m:   # XML に寸法が無い（図の中だけ）→ 手で転記した値
+            dim = m[5]
+            if isinstance(dim, tuple):
+                size = {"length_mm": measure(dim[0], False), "width_mm": measure(dim[1], False), "max_dimension_mm": dim[0]}
+            else:
+                size = {"diameter_mm": measure(dim, False), "max_dimension_mm": dim}
+            size_src = "manual"
+        if v.get("thickness"):
+            size["thickness_mm"] = measure(v["thickness"], "thickness" in ap)
+        elif m and m[6]:
+            size["thickness_mm"] = measure(m[6], False)
+        outline = v.get("outline")
+        outline_src = "text_rule"
+        if not outline and size:
+            outline = "だ円形" if "length_mm" in size else "円形"
+        fields = {
+            "dosage_form": {"method": "text_rule", "needs_review": True},
+            "color": {"method": "text_rule", "needs_review": True},
+            "size": {"method": size_src, "needs_review": True},
+            "imprint": {"method": "field", "needs_review": True, "note": "面・刻印か印字かは未確認"},
+        }
+        if outline:
+            fields["shape"] = {"method": outline_src, "needs_review": True,
+                               **({} if v.get("outline") else {"note": "寸法の書き方から推定"})}
+        imp = v.get("idcode", "").strip()
         rec = {
             "schema_version": "0.1",
-            "product": {
-                "yakka_code": code, "name": p["hinmei"], "seibun": p["seibun"], "kikaku": p["kikaku"],
-                "maker": p["maker"], "kind": p["senpatu"] or p["kouhatsu"] or "その他",
-            },
+            "product": {"yakka_code": yj, "name": name, "seibun": base["seibun"], "kikaku": base["kikaku"],
+                        "maker": maker, "kind": kind},
             "dosage_form": {"form": form, "release": "普通", "orally_disintegrating": form == "口腔内崩壊錠"},
-            "color": {"parts": [{"part": "全体", "family": fam, "tone": tone, "name": cname}]},
-            "shape": {"outline": outline},
+            "color": {"parts": [{"part": "全体", "family": fam, "tone": tone, "name": v["color"]}]},
             "size": size,
-            "imprint": [
-                {"target": tg, "side": side, "method": "不明", "text": t, "normalized": norm_imprint(t)}
-                for side, t, tg in imprints
-            ],
+            "imprint": ([{"target": "本体", "side": "不明", "method": "不明", "text": imp, "normalized": norm_imprint(imp)}]
+                        if imp and imp not in ("―", "-", "－") else []),
             "provenance": {
-                "source": "添付文書PDF", "document_id": doc, "retrieved_at": RETRIEVED,
-                "note": "PMDA 掲載の添付文書 PDF から Claude が転記（人の確認前）",
-                "license": LICENSE,
-                "fields": {
-                    "dosage_form": {"method": "text_rule", "needs_review": True},
-                    "color": {"method": "text_rule", "needs_review": True},
-                    "shape": {"method": {"text": "text_rule", "image": "image", "infer": "text_rule"}[outline_src],
-                              "needs_review": True,
-                              **({"note": "直径の記載の仕方から推定"} if outline_src == "infer" else {})},
-                    "size": {"method": "field", "needs_review": True},
-                    "imprint": {"method": "field", "needs_review": True, "note": "面・刻印か印字かは未確認"},
-                },
+                "source": "PMDA電子添文XML", "document_id": v["doc"],
+                "retrieved_at": lists.get(v["doc"], "2026-12-26"),
+                "note": "電子添文 XML から規則で抽出（人の確認前）",
+                "license": LICENSE, "fields": fields,
             },
         }
-        if mass is not None:
-            rec["mass_mg"] = measure(mass, "m" in approx)
-            rec["provenance"]["fields"]["mass_mg"] = {"method": "field", "needs_review": True}
-        if score is not None:
-            rec["score"] = {"present": score}
+        if outline:
+            rec["shape"] = {"outline": outline}
+        if v.get("mass"):
+            rec["mass_mg"] = measure(v["mass"], "mass" in ap)
+            fields["mass_mg"] = {"method": "field", "needs_review": True}
+        if v.get("score"):
+            rec["score"] = {"present": True}
         out.append(rec)
-    return out
+
+    # 先発品と後発品がそろう成分・規格だけ残す（比べられないものは出さない）
+    groups = collections.defaultdict(list)
+    for r in out:
+        groups[(r["product"]["seibun"], r["product"]["kikaku"])].append(r)
+    keep = []
+    for recs in groups.values():
+        kinds = {r["product"]["kind"] for r in recs}
+        if kinds & {"先発品", "準先発品"} and kinds - {"先発品", "準先発品"}:
+            keep += recs
+    return keep
 
 
 def missing(records):
@@ -143,7 +239,7 @@ def missing(records):
     keys = {(r["product"]["seibun"], r["product"]["kikaku"]) for r in records}
     return [{"seibun": p["seibun"], "kikaku": p["kikaku"], "code": c, "name": p["hinmei"]}
             for c, p in sorted(yakka.items())
-            if (p["seibun"], p["kikaku"]) in keys and c not in have and p["kubun"] == "内用薬"]
+            if (p["seibun"], p["kikaku"]) in keys and c not in have and p["kubun"] == "内用薬" and p["maker"]]
 
 
 def validate(records):
@@ -168,8 +264,7 @@ def main():
     if '"raw"' in json.dumps(records, ensure_ascii=False):
         sys.exit("公開データに raw（原文）が含まれています")
     data = {
-        "retrieved_at": RETRIEVED,
-        "note": "試作。5成分・規格のみ。PMDA 掲載の添付文書 PDF から転記した事実情報で、人の確認前。",
+        "note": "PMDA 掲載の電子添文 XML から規則で抽出した事実情報。人の確認前。",
         "records": records,
         "missing": missing(records),
     }

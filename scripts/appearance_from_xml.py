@@ -23,6 +23,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from appearance_from_pdf import COLOR_RE, FORMS, NUM, LABELS, nfkc, labeled  # noqa: E402
 
 
+DEC = r"([0-9]+\.[0-9]+)"   # 長径×短径は小数で書かれる（「1/2割線」と区別する）
+
+
 def local(tag):
     return tag.rsplit("}", 1)[-1]
 
@@ -83,10 +86,17 @@ def parse_table(pt):
             r["color"] = m.group(1)
             break
 
+    approx = set()
+    for k, f in (("SizeDiameter", "size"), ("SizeLongDiameter", "size"), ("SizeThickness", "thickness")):
+        if "約" in sz.get(k, ""):
+            approx.add(f)
+    if "約" in text_of(tagged.get("Weight")):
+        approx.add("mass")
+    r["approx"] = approx
     lg, sh = number(sz.get("SizeLongDiameter")), number(sz.get("SizeShortDiameter"))
     d, t = number(sz.get("SizeDiameter")), number(sz.get("SizeThickness"))
     # 「直径」の欄に「13.6×6.9」と書く会社がある
-    pair = re.search(NUM + r"\s*(?:mm)?\s*[×xX/／]\s*" + NUM, sz.get("SizeDiameter", ""))
+    pair = re.search(DEC + r"\s*(?:mm)?\s*[×xX/／]\s*" + DEC, sz.get("SizeDiameter", ""))
     if lg and sh:
         r["length"], r["width"] = lg, sh
     elif pair:
@@ -103,7 +113,7 @@ def parse_table(pt):
     if others:
         idx, ncol = 0, 1
         if "diameter" not in r and "length" not in r:
-            pair = re.search(NUM + r"\s*(?:mm)?\s*[×xX/／]\s*" + NUM, " ".join(other_lines))
+            pair = re.search(DEC + r"\s*(?:mm)?\s*[×xX/／]\s*" + DEC, " ".join(other_lines))
             l2, s2 = labeled(other_lines, LABELS["length"], idx, ncol), labeled(other_lines, LABELS["width"], idx, ncol)
             if pair:
                 r["length"], r["width"] = float(pair.group(1)), float(pair.group(2))
@@ -117,16 +127,58 @@ def parse_table(pt):
             t2 = labeled(other_lines, LABELS["thickness"], idx, ncol)
             if t2:
                 r["thickness"] = t2[1]
+                if t2[0]:
+                    approx.add("thickness")
         if "mass" not in r:
             w2 = labeled(other_lines, LABELS["mass"], idx, ncol)
             if w2:
                 r["mass"] = round(w2[1] * 1000, 1) if w2[2] == "g" else w2[1]
+                if w2[0]:
+                    approx.add("mass")
+    # 形と割線は文で書かれていれば拾う（「楕円形の」「割線入り」）
+    if re.search(r"長円形|カプセル形", flat):
+        r["outline"] = "長円形"
+    elif re.search(r"楕円|だ円", flat):
+        r["outline"] = "だ円形"
+    elif re.search(r"(?<![楕だ長])円形", flat):
+        r["outline"] = "円形"
+    if re.search(r"割線", flat):
+        r["score"] = True
     r["idcode"] = text_of(tagged.get("IdCode")) or next((v for c, v in others if re.search("本体表示|識別", c)), "")
     return r
 
 
+def makers(root):
+    """製造販売元の社名（無ければ最初の社名）"""
+    names = []
+    for m in root.iter():
+        if local(m.tag) == "Manufacturer":
+            kind, name = text_of(child(m, "TypeOfIndustry")), text_of(child(m, "Name"))
+            names.append((0 if "製造販売" in kind else 1, name))
+    return sorted(names)[0][1] if names else ""
+
+
+def extract_zip(path):
+    """キャッシュの ZIP（文書番号.zip）から、YJ コード → 値"""
+    import zipfile
+    doc = os.path.basename(path)[:-4]
+    with zipfile.ZipFile(path) as z:
+        name = next((n for n in z.namelist() if n.endswith(".xml")), None)
+        if name is None:
+            return {}
+        root = ET.fromstring(z.read(name))
+    out = extract_root(root)
+    maker = makers(root)
+    for v in out.values():
+        v["doc"], v["maker"] = doc, maker
+    return out
+
+
 def extract_file(path):
-    root = ET.parse(path).getroot()
+    return extract_root(ET.parse(path).getroot())
+
+
+def extract_root(root):
     bmap = brands(root)
     out = {}
     for pb in root.iter():

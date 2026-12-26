@@ -540,8 +540,9 @@
     <button type="button" class="hist-close" id="appear-close" aria-label="閉じる">×</button>
   </div>
   <div class="ap-body">
-    <p class="ap-note"><strong>試作・未確認のデータです。</strong>各社の添付文書（PMDA 掲載の PDF、2026年12月26日取得）の「製剤の性状」から、大きさ・色などの事実を転記しました。人による確認はまだで、形（円形・だ円形）の多くは大きさの書き方から推定しています。調剤や鑑別には必ず最新の添付文書をご確認ください。
-      「先発品との違い」は、剤形・色の系統・形が違うもの、長い辺の差が 1.0mm 以上のもの、質量の差が 15% 以上のものを示しています。</p>
+    <p class="ap-note"><strong>試作・未確認のデータです。</strong>PMDA に掲載されている各社の電子添文（XML）の「製剤の性状」から、大きさ・色などの事実をプログラムで抜き出し、当サイトで加工しました。人による確認はまだで、形（円形・だ円形）の多くは大きさの書き方から推定しています。調剤や鑑別には必ず最新の添付文書をご確認ください。
+      「先発品との違い」は、剤形・色の系統・形が違うもの、長い辺の差が 1.0mm 以上のもの、質量の差が 15% 以上のものを示しています。OD錠は先発品のOD錠と比べています。「—」は添付文書の文字に記載がないもの（図の中にだけあるものを含む）です。
+      誤りの指摘・掲載の取り下げのご依頼は <a href="https://github.com/kmura-09/jp-yakka/issues" target="_blank" rel="noopener">GitHub の Issues</a> へお寄せください。</p>
     <div class="ap-scroll">
       <table class="ap-table">
         <thead><tr><th>品名</th><th>種別</th><th>剤形</th><th>色</th><th>形</th><th class="num">大きさ (mm)</th><th class="num">厚さ (mm)</th><th class="num">質量 (mg)</th><th>識別表示</th><th>先発品との違い</th></tr></thead>
@@ -1090,22 +1091,29 @@ function apSwatch(part) {
   }
   return `<span class="ap-sw" style="background:${c}" aria-hidden="true"></span>`;
 }
+// 抜き出し元の添付文書（PMDA）を開く
+function apDocLink(r) {
+  const d = r.provenance.document_id;
+  return d ? `<a class="pmda" href="https://www.pmda.go.jp/PmdaSearch/iyakuDetail/${encodeURIComponent(d)}" target="_blank" rel="noopener" aria-label="添付文書をPMDAで開く">添付文書</a>` : "";
+}
 function apNum(m, digits) { return m ? `${m.approx ? "約" : ""}${digits ? m.value.toFixed(digits) : m.value}` : "—"; }
 function apSize(sz) {
   if (sz.diameter_mm) return `直径 ${apNum(sz.diameter_mm, 1)}`;
   if (sz.length_mm) return `${apNum(sz.length_mm, 1)} × ${apNum(sz.width_mm, 1)}`;
   return "—";
 }
+// 「薄い」と「うすい」、「〜」の書き方の違いは同じ色とみなす
+function apColorKey(r) { return r.color.parts.map(p => p.name.replace(/薄/g, "うす").replace(/[～〜]/g, "~")).join("/"); }
 function apDiffs(r, ref) {
   if (!ref || r === ref) return "";
   const out = [];
   if (r.dosage_form.form !== ref.dosage_form.form) out.push(`剤形（${r.dosage_form.form}）`);
   const fam = x => x.color.parts.map(p => p.family).join("/");
   if (fam(r) !== fam(ref)) out.push("色の系統");
-  else if (r.color.parts[0].name !== ref.color.parts[0].name) out.push("色の表記");
-  if (r.shape.outline !== ref.shape.outline) out.push(`形（${r.shape.outline}）`);
+  else if (apColorKey(r) !== apColorKey(ref)) out.push("色の表記");
+  if (r.shape && ref.shape && r.shape.outline !== ref.shape.outline) out.push(`形（${r.shape.outline}）`);
   const d = r.size.max_dimension_mm - ref.size.max_dimension_mm;
-  if (Math.abs(d) >= 1.0) out.push(`長い辺 ${d > 0 ? "+" : "−"}${Math.abs(d).toFixed(1)}mm`);
+  if (r.size.max_dimension_mm != null && ref.size.max_dimension_mm != null && Math.abs(d) >= 1.0) out.push(`長い辺 ${d > 0 ? "+" : "−"}${Math.abs(d).toFixed(1)}mm`);
   if (r.mass_mg && ref.mass_mg) {
     const q = (r.mass_mg.value - ref.mass_mg.value) / ref.mass_mg.value;
     if (Math.abs(q) >= 0.15) out.push(`質量 ${q > 0 ? "+" : "−"}${Math.abs(q * 100).toFixed(0)}%`);
@@ -1115,23 +1123,26 @@ function apDiffs(r, ref) {
 function openAppearance(seibun, kikaku) {
   const recs = [...(APPEAR.get(`${seibun}|${kikaku}`) || [])];
   const isSen = r => r.product.kind === "先発品" || r.product.kind === "準先発品";
-  recs.sort((a, b) => isSen(b) - isSen(a) || a.product.name.localeCompare(b.product.name, "ja"));
-  const ref = recs.find(isSen);
+  const isOD = r => r.dosage_form.form === "口腔内崩壊錠";
+  recs.sort((a, b) => isSen(b) - isSen(a) || isOD(a) - isOD(b) || a.product.name.localeCompare(b.product.name, "ja"));
+  // 比べる相手: 先発品のうち、OD錠どうし・普通錠どうしを優先
+  const sens = recs.filter(isSen);
+  const refFor = r => sens.find(s => isOD(s) === isOD(r)) || sens[0];
   document.getElementById("appear-title").textContent = `${seibun} ${kikaku} の外観`;
   document.getElementById("appear-tbody").innerHTML = recs.map(r => {
     const p = r.product, part = r.color.parts[0];
-    const imp = r.imprint.filter(i => i.target !== "包装").map(i => i.text).join(" / ") || "記載なし";
+    const imp = r.imprint.filter(i => i.target !== "包装").map(i => i.text).join(" / ") || "—";
     return `<tr class="${isSen(r) ? "ap-sen" : ""}">
-      <td class="ap-name">${p.name}${pmdaLink(p.yakka_code)}<div class="muted">${p.maker}</div></td>
+      <td class="ap-name">${p.name}${apDocLink(r)}<div class="muted">${p.maker}</div></td>
       <td data-label="種別" class="ap-nw">${p.kind}</td>
       <td data-label="剤形">${r.dosage_form.form}</td>
       <td data-label="色">${apSwatch(part)}${part.name}</td>
-      <td data-label="形" class="ap-nw">${r.shape.outline}</td>
+      <td data-label="形" class="ap-nw">${r.shape?.outline ?? "記載なし"}</td>
       <td data-label="大きさ (mm)" class="num ap-nw">${apSize(r.size)}</td>
       <td data-label="厚さ (mm)" class="num">${apNum(r.size.thickness_mm, 1)}</td>
       <td data-label="質量 (mg)" class="num">${apNum(r.mass_mg)}</td>
       <td data-label="識別表示">${imp}</td>
-      <td data-label="先発品との違い">${isSen(r) ? '<span class="muted">基準</span>' : apDiffs(r, ref)}</td>
+      <td data-label="先発品との違い">${isSen(r) ? '<span class="muted">基準</span>' : apDiffs(r, refFor(r)) + (sens.length > 1 ? `<div class="muted">${refFor(r).product.name}と比較</div>` : "")}</td>
     </tr>`;
   }).join("");
   const miss = APPEAR_MISSING.get(`${seibun}|${kikaku}`) || [];
