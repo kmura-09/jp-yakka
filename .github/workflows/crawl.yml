@@ -2,17 +2,32 @@ name: 薬価データ更新
 
 on:
   schedule:
-    - cron: "0 2 1 * *"  # 毎月1日 AM2:00 JST(UTC+9→UTC-9h)
+    - cron: "0 17 * * 0"  # 毎週月曜 AM2:00 JST (= 日曜 17:00 UTC)
   workflow_dispatch:       # 手動実行も可
 
 permissions:
   contents: write
+  actions: write   # keepalive(ワークフロー再有効化)用
+  issues: write    # 失敗時のIssue通知用
+
+concurrency:
+  group: crawl
+  cancel-in-progress: false
 
 jobs:
   crawl:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+
+      # 公開リポジトリは「60日間リポジトリ活動なし」で schedule が自動停止される。
+      # bot(GITHUB_TOKEN) のコミットは活動に数えられないため、毎回 API で
+      # 自身を enable し直して非活動カウンタをリセットする。
+      - name: Keepalive (スケジュール自動停止の防止)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/crawl.yml/enable"
 
       - uses: actions/setup-python@v5
         with:
@@ -41,5 +56,19 @@ jobs:
           git config user.name  "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add docs/data/*.json
-          git diff --cached --quiet || git commit -m "chore: 薬価データ更新 $(date +'%Y-%m-%d')"
+          git diff --cached --quiet || git commit -m "chore: 薬価データ更新 $(TZ=Asia/Tokyo date +'%Y-%m-%d')"
           git push
+
+      - name: 失敗時に Issue で通知
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="薬価データ更新ワークフローが失敗しました"
+          url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          existing=$(gh issue list --repo "${{ github.repository }}" --state open --search "in:title $title" --json number --jq '.[0].number')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --repo "${{ github.repository }}" --body "再度失敗: $url"
+          else
+            gh issue create --repo "${{ github.repository }}" --title "$title" --body "失敗したラン: $url"
+          fi
