@@ -251,6 +251,12 @@
   }
   .hist-head { display: flex; align-items: center; gap: 10px; padding: 14px 18px 8px; flex-wrap: wrap; }
   .hist-head h2 { font-size: 16px; margin-right: auto; }
+  @media (max-width: 640px) {
+    .hist-head { display: grid; grid-template-columns: 1fr auto; padding: 12px 12px 6px; }
+    .hist-head h2 { font-size: 15px; }
+    .hist-head select { grid-column: 1 / -1; grid-row: 2; width: 100%; }
+    .hist-close { grid-column: 2; grid-row: 1; }
+  }
   .hist-head select { padding: 5px 8px; font-size: 14px; border: 1px solid #ccc; border-radius: 4px; max-width: 100%; }
   .hist-close { border: none; background: none; font-size: 22px; line-height: 1; cursor: pointer; color: #555; padding: 2px 6px; }
   .hist-body { padding: 0 18px 18px; overflow: auto; max-height: calc(92vh - 60px); }
@@ -262,6 +268,7 @@
   .hist-chart .axis text { font-size: 11px; fill: var(--text-secondary); }
   .hist-chart .grid line { stroke: var(--grid); }
   .hist-tip {
+    max-width: 100%; white-space: normal !important;
     position: absolute; pointer-events: none; background: #fff; border: 1px solid #d1d5db; border-radius: 6px;
     padding: 6px 9px; font-size: 12px; box-shadow: 0 2px 8px rgba(0,0,0,.12); white-space: nowrap; display: none;
   }
@@ -446,7 +453,7 @@
     <div id="hist-content" hidden>
       <div class="hist-legend" id="hist-legend"></div>
       <div class="hist-chart" id="hist-chart"><div class="hist-tip" id="hist-tip"></div></div>
-      <p class="hist-note">2021〜2025年は各年度末時点の版、2026年は年度内の各版の薬価です（年度途中の変化は一部表示されません）。
+      <p class="hist-note">2025年度までは各年度末時点の版しか残っていないため、その年度の4月から適用された薬価として表示しています（年度途中の変更は表示されません）。2026年度は各版の適用日で表示しています。
         同じ規格の品目をまとめて表示しているため、剤形違い（OD錠など）が含まれることがあります。
         後発品は統一名への切り替えなどで薬価コードが変わると、別の品目として表示されます。</p>
       <table class="hist-table">
@@ -957,7 +964,7 @@ document.addEventListener("click", e => {
 const histDlg = document.getElementById("hist");
 document.getElementById("hist-close").addEventListener("click", () => histDlg.close());
 histDlg.addEventListener("click", e => { if (e.target === histDlg) histDlg.close(); });
-let histIndex = null, histItems = [], histDates = [];
+let histIndex = null, histItems = [], histDates = [], histEff = [];
 const histShards = {};
 
 function parseYmd(d) { return new Date(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8)); }
@@ -974,6 +981,7 @@ async function openHistory(seibun, kikaku) {
     const keys = histIndex.seibun[seibun] || [];
     const shards = await Promise.all(keys.map(k => histShards[k] ??= fetchJSON(`data/history/${k}.json`)));
     histDates = histIndex.dates;
+    histEff = histIndex.eff || histIndex.dates;
     histItems = shards.flatMap(sh => Object.entries(sh.items).map(([code, it]) => ({ code, ...it })))
                       .filter(it => it.s === seibun);
   } catch (e) {
@@ -992,6 +1000,14 @@ async function openHistory(seibun, kikaku) {
   renderHistory(sel.value);
 }
 
+// 画面の回転やウィンドウ幅の変更に合わせて描き直す（幅が変わったときだけ）
+let histLastW = 0;
+new ResizeObserver(([e]) => {
+  const w = Math.round(e.contentRect.width);
+  if (w === histLastW) return;
+  histLastW = w;
+  if (histDlg.open && !document.getElementById("hist-content").hidden) renderHistory(document.getElementById("hist-kikaku").value);
+}).observe(document.getElementById("hist-chart"));
 function renderHistory(kikaku) {
   const items = histItems.filter(it => it.k === kikaku);
   const sen = items.filter(it => it.t === "sen" || it.t === "jun");
@@ -1008,19 +1024,31 @@ function renderHistory(kikaku) {
 
   // 凡例
   document.getElementById("hist-legend").innerHTML =
-    (sen.length ? `<span><span class="sw" style="background:var(--series-1)"></span>先発品</span>` : "") +
+    sen.map((it, i) => `<span><span class="sw" style="background:var(--series-1)"></span>${sen.length > 1 ? `先発${i + 1}: ` : "先発品: "}${it.n}</span>`).join("") +
     (gen.length ? `<span><span class="sw" style="background:var(--series-2)"></span>後発品の最安</span>
                    <span><span class="sw band" style="background:var(--series-2)"></span>後発品の価格帯（最安〜最高）</span>` : "");
 
   // ---- SVG（段階状の線: 薬価は次の版まで据え置き） ----
   const box = document.getElementById("hist-chart");
-  const W = Math.max(320, box.clientWidth || 860), H = 280;
-  const m = { t: 12, r: W < 500 ? 78 : 118, b: 26, l: 52 };
-  const xs = histDates.map(parseYmd);
-  const x0 = xs[0].getTime(), x1 = xs[n - 1].getTime();
+  const W = Math.max(280, box.clientWidth || 860), H = W < 500 ? 240 : 280;
+  // 横軸は「適用され始めた日」。最後の薬価は今日まで続いているので右端は今日まで伸ばす
+  const xs = histEff.map(parseYmd);
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const x0 = xs[0].getTime(), x1 = Math.max(xs[n - 1].getTime(), today.getTime());
   const X = t => m.l + (t - x0) / (x1 - x0) * (W - m.l - m.r);
   const all = [...sen.flatMap(it => it.p), ...genMax].filter(v => v != null);
   const yMax = niceMax(Math.max(...all, 1));
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map(f => yMax * f);
+  // 線の右端のラベルは短い識別名だけにする（品名は凡例・ツールチップ・表で見せる）
+  const endLabels = [];
+  sen.forEach((it, i) => endLabels.push({ it, text: sen.length > 1 ? `先発${i + 1}` : "先発" }));
+  if (gen.length) endLabels.push({ gen: true, text: "後発 最安" });
+  // 文字幅を実測して余白を決める（フォントや画面幅が違っても見切れないように）
+  const m = {
+    t: 12, b: 26,
+    l: Math.ceil(Math.max(...ticks.map(v => textWidth(fmtAxisYen(v))))) + 10,
+    r: Math.ceil(Math.max(0, ...endLabels.map(l => textWidth(l.text)))) + 12,
+  };
   const Y = v => m.t + (1 - v / yMax) * (H - m.t - m.b);
   const stepPath = vals => {
     let d = "", pen = false;
@@ -1028,6 +1056,9 @@ function renderHistory(kikaku) {
       if (vals[i] == null) { pen = false; continue; }
       const x = X(xs[i].getTime()), y = Y(vals[i]);
       if (!pen) { d += `M${x},${y}`; pen = true; } else d += `H${x}V${y}`;
+      // 次の版で収載がなくなるならその版まで、最後の版なら右端(今日)まで水平に伸ばす
+      const nx = i + 1 < n ? X(xs[i + 1].getTime()) : X(x1);
+      if (i + 1 >= n || vals[i + 1] == null) d += `H${nx}`;
     }
     return d;
   };
@@ -1038,7 +1069,7 @@ function renderHistory(kikaku) {
       let j = i; while (j + 1 < n && genMin[j + 1] != null) j++;
       const top = [], bot = [];
       for (let k = i; k <= j; k++) {
-        const x = X(xs[k].getTime()), xn = k < j ? X(xs[k + 1].getTime()) : x;
+        const x = X(xs[k].getTime()), xn = k + 1 < n ? X(xs[k + 1].getTime()) : X(x1);
         top.push(`${x},${Y(genMax[k])}`, `${xn},${Y(genMax[k])}`);
         bot.unshift(`${xn},${Y(genMin[k])}`, `${x},${Y(genMin[k])}`);
       }
@@ -1047,13 +1078,19 @@ function renderHistory(kikaku) {
     }
     return d;
   };
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map(f => yMax * f);
-  const years = [...new Set(xs.map(d => d.getFullYear()))];
+  const years = [];
+  for (let yr = new Date(x0).getFullYear(); yr <= new Date(x1).getFullYear(); yr++)
+    if (new Date(yr, 0, 1).getTime() >= x0) years.push(yr);
+  // 狭い画面では年ラベルを間引く
+  const yearStep = (W - m.l - m.r) / Math.max(1, years.length) < Math.ceil(textWidth("2026")) + 6 ? 2 : 1;
+  const lastYear = years[years.length - 1];
   const lastIdx = vals => { for (let i = n - 1; i >= 0; i--) if (vals[i] != null) return i; return -1; };
   // 線の右端に名前を直接書く（4本以下のとき）
   const labels = [];
-  if (sen.length <= 3) sen.forEach(it => { const i = lastIdx(it.p); if (i >= 0) labels.push({ y: Y(it.p[i]), x: X(xs[i].getTime()), text: shortName(it.n, W < 500 ? 6 : 9), cls: 1 }); });
-  if (gen.length) { const i = lastIdx(genMin); if (i >= 0) labels.push({ y: Y(genMin[i]), x: X(xs[i].getTime()), text: "後発 最安", cls: 2 }); }
+  endLabels.forEach(l => {
+    const vals = l.gen ? genMin : l.it.p, i = lastIdx(vals);
+    if (i === n - 1) labels.push({ y: Y(vals[i]), x: X(x1), text: l.text });
+  });
   labels.sort((a, b) => a.y - b.y);
   for (let i = 1; i < labels.length; i++) if (labels[i].y - labels[i - 1].y < 13) labels[i].y = labels[i - 1].y + 13;
 
@@ -1062,8 +1099,10 @@ function renderHistory(kikaku) {
     <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${escAttr(kikaku)} の薬価の推移。詳細は下の表を参照">
       <g class="grid">${ticks.map(v => `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}"/>`).join("")}</g>
       <g class="axis">
-        ${ticks.map(v => `<text x="${m.l - 6}" y="${Y(v) + 4}" text-anchor="end">${fmtYen(v)}</text>`).join("")}
-        ${years.map(yr => { const t = new Date(yr, 0, 1).getTime(); return t >= x0 && t <= x1 ? `<text x="${X(t)}" y="${H - 6}" text-anchor="middle">${yr}</text>` : ""; }).join("")}
+        ${ticks.map(v => `<text x="${m.l - 6}" y="${Y(v) + 4}" text-anchor="end">${fmtAxisYen(v)}</text>`).join("")}
+        ${years.map(yr => { const t = new Date(yr, 0, 1).getTime(); return t >= x0 && t <= x1 && (lastYear - yr) % yearStep === 0 ? `<text x="${X(t)}" y="${H - 6}" text-anchor="middle">${yr}</text>` : ""; }).join("")}
+        ${(() => { const d0 = new Date(x0), nextJan = new Date(d0.getFullYear() + 1, 0, 1).getTime();
+          return d0.getMonth() !== 0 && X(nextJan) - X(x0) > 44 ? `<text x="${X(x0)}" y="${H - 6}" text-anchor="start">${d0.getFullYear()}/${d0.getMonth() + 1}</text>` : ""; })()}
       </g>
       ${gen.length ? `<path d="${bandPath()}" fill="var(--series-2)" opacity=".18"/>
         <path d="${stepPath(genMin)}" fill="none" stroke="var(--series-2)" stroke-width="2" stroke-linejoin="round"/>` : ""}
@@ -1079,17 +1118,22 @@ function renderHistory(kikaku) {
   const hit = svg.querySelector("#hist-hit");
   const show = ev => {
     const r = svg.getBoundingClientRect(), sx = (ev.clientX - r.left) * W / r.width;
-    let bi = 0; xs.forEach((d, i) => { if (Math.abs(X(d.getTime()) - sx) < Math.abs(X(xs[bi].getTime()) - sx)) bi = i; });
-    const cx = X(xs[bi].getTime());
+    // 段階状の線なので、ポインタがある区間の版(左端の版)を選ぶ
+    let bi = 0; xs.forEach((d, i) => { if (X(d.getTime()) <= sx) bi = i; });
+    const cx = Math.min(Math.max(sx, m.l), X(x1));
     cross.setAttribute("x1", cx); cross.setAttribute("x2", cx); cross.setAttribute("visibility", "visible");
     const rows = [
       ...sen.filter(it => it.p[bi] != null).map(it => `<div><span class="sw" style="background:var(--series-1)"></span>${it.n} ${fmtYen(it.p[bi])}</div>`),
       genCnt[bi] ? `<div><span class="sw" style="background:var(--series-2)"></span>後発品 ${fmtYen(genMin[bi])}${genMax[bi] !== genMin[bi] ? `〜${fmtYen(genMax[bi])}` : ""}（${genCnt[bi]}品目）</div>` : "",
     ].join("");
-    tip.innerHTML = `<b>${ymdLabel(histDates[bi])}</b>${rows || "<div>収載なし</div>"}`;
+    const effLabel = histEff[bi] !== histDates[bi]
+      ? `${+histEff[bi].slice(0, 4)}年4月〜 <span class="muted">（${ymdLabel(histDates[bi])}版）</span>`
+      : `${ymdLabel(histDates[bi])}〜`;
+    tip.innerHTML = `<b>${effLabel}</b>${rows || "<div>収載なし</div>"}`;
     tip.style.display = "block";
     const px = cx * r.width / W;
-    tip.style.left = Math.min(px + 12, r.width - tip.offsetWidth - 4) + "px";
+    const tw = tip.offsetWidth;
+    tip.style.left = Math.max(0, px + 12 + tw <= r.width ? px + 12 : px - 12 - tw) + "px";
     tip.style.top = "8px";
   };
   hit.addEventListener("pointermove", show);
@@ -1107,17 +1151,26 @@ function renderHistory(kikaku) {
     const rate = it.p[fi] ? (it.p[li] - it.p[fi]) / it.p[fi] * 100 : 0;
     return `<tr>
       <td>${it.n}</td><td class="hide-sp">${it.m}</td><td>${kindLabel[it.t] ?? ""}</td>
-      <td class="num">${fmtYen(it.p[fi])}<div class="muted">${ymdLabel(histDates[fi])}</div></td>
-      <td class="num">${fmtYen(it.p[li])}<div class="muted">${cur ? "現在" : ymdLabel(histDates[li]) + "まで"}</div></td>
+      <td class="num">${fmtYen(it.p[fi])}<div class="muted">${histEff[fi] !== histDates[fi] ? `${+histEff[fi].slice(0, 4)}年度` : ymdLabel(histDates[fi])}</div></td>
+      <td class="num">${fmtYen(it.p[li])}<div class="muted">${cur ? "現在" : (histEff[li] !== histDates[li] ? `${+histEff[li].slice(0, 4)}年度` : ymdLabel(histDates[li])) + "まで"}</div></td>
       <td class="num ${rate > 0 ? "up" : rate < 0 ? "down" : ""}">${fi === li ? "—" : (rate > 0 ? "+" : "") + rate.toFixed(0) + "%"}</td>
     </tr>`;
   }).join("");
+}
+const _measureCtx = document.createElement("canvas").getContext("2d");
+function textWidth(t) {
+  _measureCtx.font = `11px ${getComputedStyle(document.body).fontFamily}`;
+  return _measureCtx.measureText(t).width;
+}
+// 縦軸は短く: 1万円以上は「20万円」「1.5万円」
+function fmtAxisYen(v) {
+  if (v >= 10000) return `${+(v / 10000).toFixed(1)}万円`;
+  return fmtYen(v);
 }
 function niceMax(v) {
   const p = 10 ** Math.floor(Math.log10(v)), f = v / p;
   return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
 }
-function shortName(s, max = 9) { return s.length > max ? s.slice(0, max) + "…" : s; }
 
 // ===== 初期化: manifest.json からバージョン一覧を読み込み、表示中のタブだけ初期化 =====
 async function loadManifest() {

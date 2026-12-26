@@ -36,6 +36,27 @@ def kind_of(r: dict) -> str:
     return ""
 
 
+def fiscal_year(d: str) -> int:
+    y, m = int(d[:4]), int(d[4:6])
+    return y if m >= 4 else y - 1
+
+
+def effective_dates(dates: list[str]) -> list[str]:
+    """グラフの横軸に使う「その薬価が適用され始めた日」の近似。
+
+    過去年度は年度末の版しか残っていない(例: 2022/2/1版は 2021年4月改定後の薬価)。
+    そのまま版の日付に置くと値下がりが約10か月遅れて見えるため、
+    各年度で一番早い版は、その年度の4月1日(通常の改定日)から適用されたものとして扱う。
+    同じ年度の2つめ以降の版は、版の日付のまま置く。
+    """
+    eff, seen = [], set()
+    for d in dates:
+        fy = fiscal_year(d)
+        eff.append(f"{fy}0401" if fy not in seen else d)
+        seen.add(fy)
+    return eff
+
+
 def main() -> None:
     root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(".")
     archive = root / "archive"
@@ -74,7 +95,8 @@ def main() -> None:
         json.dumps(obj, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     for key, its in shards.items():
         dump({"dates": dates, "items": its}, out_dir / f"{key}.json")
-    dump({"dates": dates, "seibun": {s: sorted(k) for s, k in index.items()}}, out_dir / "index.json")
+    dump({"dates": dates, "eff": effective_dates(dates),
+          "seibun": {s: sorted(k) for s, k in index.items()}}, out_dir / "index.json")
 
     print(f"history: {len(dates)} 時点, {len(items)} 品目, {len(shards)} シャード")
 
