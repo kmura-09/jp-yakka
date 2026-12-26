@@ -164,6 +164,9 @@ def validate(records):
 def main():
     records = build()
     validate(records)
+    # 公開データに原文(raw)を含めない（APPEARANCE.md「公開データの決まり」）
+    if '"raw"' in json.dumps(records, ensure_ascii=False):
+        sys.exit("公開データに raw（原文）が含まれています")
     data = {
         "retrieved_at": RETRIEVED,
         "note": "試作。5成分・規格のみ。PMDA 掲載の添付文書 PDF から転記した事実情報で、人の確認前。",
