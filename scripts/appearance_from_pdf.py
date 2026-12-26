@@ -19,8 +19,6 @@ import re
 import sys
 import unicodedata
 
-import pdfplumber
-
 NUM = r"([0-9]+(?:\.[0-9]+)?)"
 FORMS = [  # 先に書いたものを優先
     ("口腔内崩壊錠", r"口腔内崩壊錠|OD錠"),
@@ -30,7 +28,7 @@ FORMS = [  # 先に書いたものを優先
     ("軟カプセル", r"軟カプセル"),
     ("素錠", r"素\s*錠|素の錠"),
 ]
-COLOR_RE = re.compile(r"(白色～帯黄白色|(?:ごく|ごく薄い|ごくうすい|微|淡|うすい|薄い|帯)?(?:赤白|黄白|赤|紅|黄|白|青|緑|褐|灰|黒|だいだい|橙|紫)色)")
+COLOR_RE = re.compile(r"(白色[～~〜]帯黄白色|(?:ごく|ごく薄い|ごくうすい|微|淡|うすい|薄い|帯)?(?:赤白|黄白|赤|紅|黄|白|青|緑|褐|灰|黒|だいだい|橙|紫)色)")
 
 
 def nfkc(s):
@@ -39,6 +37,7 @@ def nfkc(s):
 
 def section_text(pdf_path):
     """「製剤の性状」の段を切り出した文字列（行のリスト）"""
+    import pdfplumber
     with pdfplumber.open(pdf_path) as pdf:
         for page in pdf.pages[:3]:
             words = page.extract_words(keep_blank_chars=False, use_text_flow=False)
