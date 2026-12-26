@@ -230,6 +230,8 @@
     tr.cmp td.cmp-sen  { grid-column: 1; }
     tr.cmp td.cmp-gen  { grid-column: 2; }
     tr.cmp td.cmp-diff { grid-column: 3; text-align: right; font-size: 15px; }
+    tr.cmp td.cmp-cost { grid-column: 1 / -1; grid-row: 4; padding-top: 4px; }
+    tr.cmp td.card-names { grid-row: 5; }
   }
 
   /* ===== 価格推移 ===== */
@@ -286,12 +288,40 @@
     .hist-table td, .hist-table th { padding: 4px 4px; }
     .hist-body { padding: 0 10px 14px; }
   }
+
+  /* ===== 患者負担・CSV・データについて ===== */
+  .cost-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 20px; font-size: 13px; background: #fffbeb; border-bottom: 1px solid #f3e8c8; }
+  .cost-bar input, .cost-bar select { font-size: 14px; padding: 3px 6px; border: 1px solid #ccc; border-radius: 4px; }
+  .cost-bar input { width: 4.5em; }
+  .cost-bar .muted { margin-left: 4px; }
+  .cost-line { font-size: 11px; color: #444; font-weight: 400; margin-top: 2px; white-space: normal; }
+  .gen-range { font-size: 11px; color: #555; font-weight: 400; }
+  .sub-bar { display: flex; align-items: center; gap: 8px; }
+  .csv-btn { margin-left: auto; border: 1px solid #c7d2e3; background: #fff; color: #1a4e8c; border-radius: 4px; font-size: 12px; padding: 2px 10px; cursor: pointer; }
+  .csv-btn:hover { background: #eef4ff; }
+  .pmda { font-size: 11px; margin-left: 6px; color: #1a4e8c; white-space: nowrap; }
+  .about-btn { background: none; border: 1px solid rgba(255,255,255,.6); color: #fff; border-radius: 4px; padding: 2px 8px; font-size: 12px; cursor: pointer; margin-top: 6px; }
+  header .row { display: flex; align-items: center; gap: 12px; }
+  header .row h1 { margin-right: auto; }
+  #about { width: min(760px, 96vw); max-height: 92vh; border: none; border-radius: 10px; padding: 0; margin: auto; box-shadow: 0 10px 40px rgba(0,0,0,.25); }
+  #about::backdrop { background: rgba(0,0,0,.35); }
+  #about .about-body { padding: 0 18px 18px; overflow: auto; max-height: calc(92vh - 56px); font-size: 13px; line-height: 1.7; }
+  #about h3 { font-size: 14px; margin: 14px 0 6px; }
+  #about table { min-width: 0; margin-top: 4px; box-shadow: none; font-size: 12px; }
+  #about th { background: #f3f4f6; cursor: default; }
+  #about td, #about th { padding: 5px 8px; border-bottom: 1px solid #eee; display: table-cell; }
+  #about tr { display: table-row; box-shadow: none; padding: 0; margin: 0; background: none; }
+  #about table, #about thead, #about tbody { display: revert; }
+  #about thead { display: table-header-group; }
 </style>
 </head>
 <body>
 
 <header>
-  <h1>薬価基準ビューア</h1>
+  <div class="row">
+    <h1>薬価基準ビューア</h1>
+    <button type="button" class="about-btn" id="about-open">データについて</button>
+  </div>
   <p>厚生労働省「<a href="https://www.mhlw.go.jp/topics/2026/04/tp20260401-01.html" target="_blank" rel="noopener">薬価基準収載品目リスト及び後発医薬品に関する情報について</a>」の品目リストをもとに毎週自動更新。区分ごとに厚労省の更新日が異なる場合は、収載日の欄に注記しています。</p>
 </header>
 
@@ -327,8 +357,15 @@
     <b>差額</b> ＝ 先発品の薬価 − いちばん安い後発品の薬価（同じ成分・規格の1単位あたり、円）。
     プラスなら後発品に切り替えるとその分安くなります。薬価だけの比較で、切り替えてよいかどうかを示すものではありません。
   </div>
+  <div class="cost-bar" role="group" aria-label="患者負担の目安の条件">
+    <b>患者負担の目安</b>
+    1日 <input type="number" id="cost-qty" value="3" min="0" step="0.5" inputmode="decimal" aria-label="1日あたりの量（規格単位）"> 単位 ×
+    <input type="number" id="cost-days" value="30" min="1" step="1" inputmode="numeric" aria-label="日数"> 日、
+    <select id="cost-rate" aria-label="負担割合"><option value="0.3">3割</option><option value="0.2">2割</option><option value="0.1">1割</option></select> 負担
+    <span class="muted">薬剤料だけの概算（技術料・端数処理・公費・選定療養は含みません）</span>
+  </div>
   <div id="compare-stats" class="stats-bar"></div>
-  <div id="compare-sub" class="sub-bar" aria-live="polite"></div>
+  <div class="sub-bar"><span id="compare-sub" aria-live="polite"></span><button type="button" class="csv-btn" data-csv="compare">CSVで保存</button></div>
   <div class="table-wrap">
     <table>
       <thead><tr>
@@ -374,7 +411,7 @@
   </div>
   <div class="note">選択した2つの収載日のあいだで、薬価が変わった品目・新しく載った品目・削除された品目を表示します。差額 ＝ 改定後 − 改定前（円）。「収載終了」は経過措置期間の満了などで薬価基準から外れた品目です。</div>
   <div id="diff-stats" class="stats-bar"></div>
-  <div id="diff-sub" class="sub-bar" aria-live="polite"></div>
+  <div class="sub-bar"><span id="diff-sub" aria-live="polite"></span><button type="button" class="csv-btn" data-csv="diff">CSVで保存</button></div>
   <div class="table-wrap">
     <table>
       <thead><tr>
@@ -423,7 +460,7 @@
     <span class="badge b-gen">後発品</span> <span class="badge b-star">後発品★</span>（後発品のうち加算対象外の品目）
     <span class="badge b-limit">経過措置</span>（記載の期限まで保険請求できる品目）
   </div>
-  <div id="list-sub" class="sub-bar" aria-live="polite"></div>
+  <div class="sub-bar"><span id="list-sub" aria-live="polite"></span><button type="button" class="csv-btn" data-csv="list">CSVで保存</button></div>
   <div class="table-wrap">
     <table>
       <thead><tr>
@@ -441,6 +478,14 @@
     <div class="empty" id="empty-list">該当する品目がありません</div>
   </div>
 </div>
+
+<dialog id="about" aria-labelledby="about-title">
+  <div class="hist-head">
+    <h2 id="about-title">データについて</h2>
+    <button type="button" class="hist-close" id="about-close" aria-label="閉じる">×</button>
+  </div>
+  <div class="about-body" id="about-body">読み込み中…</div>
+</dialog>
 
 <dialog id="hist" class="viz-root" aria-labelledby="hist-title">
   <div class="hist-head">
@@ -702,7 +747,9 @@ function renderCompare() {
       : fmtYen(senNew);
     const genCell = isFlipped
       ? `<span class="muted">前回 ${fmtYen(genOld)} →</span> <b>${fmtYen(genNew)}</b>`
-      : fmtYen(genNew);
+      : fmtYen(genNew) + (r.kouhatsu_max != null && r.kouhatsu_max !== r.kouhatsu_min
+          ? `<div class="gen-range">最高 ${fmtYen(r.kouhatsu_max)}・${r.kouhatsu_count}品目</div>`
+          : (r.kouhatsu_count ? `<div class="gen-range">${r.kouhatsu_count}品目</div>` : ""));
 
     let diffCell;
     if (diff === 0 || r.dougaku) {
@@ -723,7 +770,8 @@ function renderCompare() {
       <td class="num cmp-price cmp-sen"><span class="sp-label">先発</span>${senCell}</td>
       <td class="num cmp-price cmp-gen"><span class="sp-label">最安後発</span>${genCell}</td>
       <td class="hide-sp card-names">${genNames(r.kouhatsu_list)}</td>
-      <td class="num cmp-price cmp-diff"><span class="sp-label">差額</span>${diffCell}</td>
+      <td class="num cmp-price cmp-diff"><span class="sp-label">差額</span>${diffCell}<div class="hide-sp">${costLine(senNew, genNew)}</div></td>
+      <td class="only-sp cmp-cost">${costLine(senNew, genNew)}</td>
     </tr>`;
   }).join("");
   document.getElementById("empty-compare").style.display = cmpFiltered.length === 0 ? "block" : "none";
@@ -845,7 +893,7 @@ function renderDiff() {
     return `<tr>
       <td class="hide-sp w-kubun">${r.kubun}</td>
       <td class="hide-sp">${r.seibun}${histBtn(r.seibun, r.kikaku)}</td>
-      <td class="card-main">${r.hinmei}<div class="code">${r.code || ""}</div></td>
+      <td class="card-main">${r.hinmei}<div class="code">${r.code || ""}${pmdaLink(r.code)}</div></td>
       <td class="only-sp card-sub">${r.seibun} ${r.kikaku} · ${r.maker}</td>
       <td class="hide-sp">${r.kikaku}</td>
       <td class="hide-sp">${r.maker}</td>
@@ -924,7 +972,7 @@ function renderList() {
   document.getElementById("list-tbody").innerHTML = slice.map(r => `<tr>
     <td class="hide-sp w-kubun">${r.kubun}</td>
     <td class="card-sub">${r.seibun}${histBtn(r.seibun, r.kikaku)}<span class="only-sp muted">${r.kikaku} · ${r.maker}</span></td>
-    <td class="card-main">${r.hinmei}<div class="code">${r.code || ""}</div></td>
+    <td class="card-main">${r.hinmei}<div class="code">${r.code || ""}${pmdaLink(r.code)}</div></td>
     <td class="hide-sp">${r.kikaku}</td>
     <td class="hide-sp">${r.maker}</td>
     <td class="card-badge">${kindBadge(r)} ${limitBadge(r)}</td>
@@ -1150,7 +1198,7 @@ function renderHistory(kikaku) {
     const cur = li === n - 1;
     const rate = it.p[fi] ? (it.p[li] - it.p[fi]) / it.p[fi] * 100 : 0;
     return `<tr>
-      <td>${it.n}</td><td class="hide-sp">${it.m}</td><td>${kindLabel[it.t] ?? ""}</td>
+      <td>${it.n}${pmdaLink(it.code)}</td><td class="hide-sp">${it.m}</td><td>${kindLabel[it.t] ?? ""}</td>
       <td class="num">${fmtYen(it.p[fi])}<div class="muted">${histEff[fi] !== histDates[fi] ? `${+histEff[fi].slice(0, 4)}年度` : ymdLabel(histDates[fi])}</div></td>
       <td class="num">${fmtYen(it.p[li])}<div class="muted">${cur ? "現在" : (histEff[li] !== histDates[li] ? `${+histEff[li].slice(0, 4)}年度` : ymdLabel(histDates[li])) + "まで"}</div></td>
       <td class="num ${rate > 0 ? "up" : rate < 0 ? "down" : ""}">${fi === li ? "—" : (rate > 0 ? "+" : "") + rate.toFixed(0) + "%"}</td>
@@ -1171,6 +1219,109 @@ function niceMax(v) {
   const p = 10 ** Math.floor(Math.log10(v)), f = v / p;
   return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
 }
+
+// ===== 添付文書（PMDA）へのリンク =====
+// 薬価基準収載医薬品コードで PMDA の医療用医薬品情報検索に飛ぶ（統一名の品目は該当品の一覧が開く）
+function pmdaLink(code) {
+  return code ? `<a class="pmda" href="https://www.pmda.go.jp/PmdaSearch/rdSearch/02/${encodeURIComponent(code)}?user=1" target="_blank" rel="noopener" aria-label="添付文書をPMDAで開く">添付文書</a>` : "";
+}
+
+// ===== 患者負担の目安（薬剤料のみの概算） =====
+function costParams() {
+  const q = parseFloat(document.getElementById("cost-qty").value);
+  const d = parseFloat(document.getElementById("cost-days").value);
+  const r = parseFloat(document.getElementById("cost-rate").value);
+  return (q > 0 && d > 0) ? { q, d, r } : null;
+}
+function costLine(sen, gen) {
+  const c = costParams();
+  if (!c || sen == null || gen == null) return "";
+  const f = v => Math.round(v * c.q * c.d * c.r);
+  const diff = f(sen) - f(gen);
+  const rateLabel = `${Math.round(c.r * 10)}割`;
+  return `<div class="cost-line">${c.d}日分・${rateLabel}: 先発 約${f(sen).toLocaleString()}円 / 後発 約${f(gen).toLocaleString()}円` +
+    (diff > 0 ? `（約${diff.toLocaleString()}円安い）` : diff < 0 ? `（後発が約${(-diff).toLocaleString()}円高い）` : "") + `</div>`;
+}
+["cost-qty", "cost-days", "cost-rate"].forEach(id => document.getElementById(id).addEventListener("input", debounce(() => renderCompare())));
+
+// ===== CSV 書き出し（表示中の条件で絞り込んだ全件） =====
+function csvCell(v) {
+  const s = String(v ?? "");
+  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+function downloadCSV(name, header, rows) {
+  const text = "\ufeff" + [header, ...rows].map(r => r.map(csvCell).join(",")).join("\r\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+  a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+const kindText = r => ({ senpatu: "先発品", junsenpatu: "準先発品", kouhatsu: "後発品", hoshi: "後発品★", other: "" })[kindOf(r)];
+const selLabel = id => { const el = document.getElementById(id); return el.options[el.selectedIndex]?.text || ""; };
+const fileDate = id => [...selLabel(id).matchAll(/(\d{4})年(\d{1,2})月(\d{1,2})日/g)]
+  .map(([, y, m, d]) => `${y}${m.padStart(2, "0")}${d.padStart(2, "0")}`).join("-");
+document.addEventListener("click", e => {
+  const b = e.target.closest(".csv-btn"); if (!b) return;
+  const tab = b.dataset.csv;
+  if (tab === "compare") {
+    const fl = ["flipped", "restored"].includes(document.getElementById("ctype").value);
+    downloadCSV(`yakka_compare_${fileDate("compare-version")}.csv`,
+      ["区分", "成分名", "規格", "先発品名", "先発区分", "メーカー", "先発薬価", "最安後発薬価", "最高後発薬価", "後発品数", "差額(先発-最安後発)", ...(fl ? ["前回先発薬価", "前回最安後発薬価"] : [])],
+      cmpFiltered.map(r => fl
+        ? [r.kubun, r.seibun, r.kikaku, r.senpatu_hinmei, r.senpatu_type, r.senpatu_maker, r.new_senpatu, r.new_kouhatsu_min, "", "", r.new_diff, r.old_senpatu, r.old_kouhatsu_min]
+        : [r.kubun, r.seibun, r.kikaku, r.senpatu_hinmei, r.senpatu_type, r.senpatu_maker, r.senpatu_yakka, r.kouhatsu_min, r.kouhatsu_max, r.kouhatsu_count, r.diff]));
+  } else if (tab === "diff") {
+    downloadCSV(`yakka_diff_${fileDate("diff-version")}.csv`,
+      ["区分", "薬価コード", "成分名", "品名", "規格", "メーカー", "種別", "変更", "改定前", "改定後", "差額", "経過措置", "変更内容"],
+      diffFiltered.map(r => [r.kubun, r.code, r.seibun, r.hinmei, r.kikaku, r.maker, kindText(r), diffBadgeMap[diffTypeOf(r)][1],
+        r._type === "added" ? "" : r.yakka_old, r._type === "removed" ? "" : r.yakka, r.delta ?? "", r.limit, diffTypeOf(r) === "other" ? describeChanges(r) : ""]));
+  } else {
+    downloadCSV(`yakka_list_${fileDate("version")}.csv`,
+      ["区分", "薬価コード", "成分名", "品名", "規格", "メーカー", "種別", "薬価", "経過措置"],
+      listFiltered.map(r => [r.kubun, r.code, r.seibun, r.hinmei, r.kikaku, r.maker, kindText(r), r.yakka, r.limit]));
+  }
+});
+
+// ===== データについて =====
+const aboutDlg = document.getElementById("about");
+document.getElementById("about-close").addEventListener("click", () => aboutDlg.close());
+aboutDlg.addEventListener("click", e => { if (e.target === aboutDlg) aboutDlg.close(); });
+const KUBUN_ORDER = ["内用薬", "注射薬", "外用薬", "歯科用薬剤"];
+document.getElementById("about-open").addEventListener("click", async () => {
+  aboutDlg.showModal();
+  const body = document.getElementById("about-body");
+  let status = null, hist = null;
+  try { status = await fetchJSON("data/status.json"); } catch (e) { console.warn(e); }
+  try { hist = histIndex ??= await fetchJSON("data/history/index.json"); } catch (e) { console.warn(e); }
+  const latest = VERSIONS[0];
+  const src = latest?.sources || {};
+  const ymd = d => `${+d.slice(0, 4)}年${+d.slice(4, 6)}月${+d.slice(6, 8)}日`;
+  const checked = status?.checked_at ? new Date(status.checked_at).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", dateStyle: "long", timeStyle: "short" }) : "不明";
+  const fys = hist ? [...new Set(hist.eff.map(d => +d.slice(0, 4)))] : [];
+  body.innerHTML = `
+    <h3>出典</h3>
+    <p>厚生労働省「<a href="${escAttr(status?.source_page || "https://www.mhlw.go.jp/topics/2026/04/tp20260401-01.html")}" target="_blank" rel="noopener">薬価基準収載品目リスト及び後発医薬品に関する情報について</a>」で公開されている品目リスト（Excel）を、そのまま取り込んでいます。添付文書は PMDA の医療用医薬品情報検索へのリンクです。</p>
+    <h3>更新状況</h3>
+    <table>
+      <tbody>
+        <tr><th>最後に厚労省のページを確認</th><td>${checked}</td></tr>
+        <tr><th>更新の頻度</th><td>毎週月曜 2:00（日本時間）に自動で確認し、新しい版があれば取り込み</td></tr>
+        <tr><th>現在の最新版</th><td>${latest ? escAttr(latest.label) : "—"}</td></tr>
+      </tbody>
+    </table>
+    ${Object.keys(src).length ? `
+    <h3>最新版の区分ごとの厚労省ファイル日付</h3>
+    <p class="muted">厚労省は区分ごとにファイルを差し替えるため、日付が区分で異なることがあります。</p>
+    <table><thead><tr><th>区分</th><th>ファイルの日付</th></tr></thead>
+      <tbody>${KUBUN_ORDER.filter(k => src[k]).map(k => `<tr><td>${k}</td><td>${ymd(src[k])}</td></tr>`).join("")}</tbody></table>` : ""}
+    <h3>収録している版</h3>
+    <p>${VERSIONS.map(v => escAttr(v.label)).join("、")}</p>
+    ${fys.length ? `<h3>価格推移の範囲</h3>
+    <p>${fys[0]}年度〜${fys[fys.length - 1]}年度。2025年度までは厚労省に残っている各年度末の版を使っているため、年度途中の変更は含みません。</p>` : ""}
+    <h3>ご注意</h3>
+    <p>本サイトは厚生労働省の公式サイトではありません。薬価・経過措置などは必ず厚労省の公表資料でご確認ください。患者負担の目安は薬剤料だけの概算です。</p>`;
+});
 
 // ===== 初期化: manifest.json からバージョン一覧を読み込み、表示中のタブだけ初期化 =====
 async function loadManifest() {

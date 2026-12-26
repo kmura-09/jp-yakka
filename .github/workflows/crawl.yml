@@ -54,12 +54,22 @@ jobs:
       - name: マニフェスト生成
         run: python3 scripts/gen_manifest.py docs/data
 
+      - name: 確認日時を記録
+        run: python3 scripts/write_status.py docs/data
+
       - name: 変更があればコミット
         run: |
           git config user.name  "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add docs/data/*.json docs/data/history/*.json
-          git diff --cached --quiet || git commit -m "chore: 薬価データ更新 $(TZ=Asia/Tokyo date +'%Y-%m-%d')"
+          if git diff --cached --quiet; then exit 0; fi
+          # 確認日時(status.json)だけの変更なら「確認」、データが変わったら「更新」
+          if [ "$(git diff --cached --name-only)" = "docs/data/status.json" ]; then
+            msg="chore: 薬価データ確認(変更なし) $(TZ=Asia/Tokyo date +'%Y-%m-%d')"
+          else
+            msg="chore: 薬価データ更新 $(TZ=Asia/Tokyo date +'%Y-%m-%d')"
+          fi
+          git commit -m "$msg"
           git push
 
       - name: 失敗時に Issue で通知
