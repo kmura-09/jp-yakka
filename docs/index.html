@@ -64,8 +64,20 @@
   .stats-bar .stat { display: flex; flex-direction: column; align-items: center; }
   .stats-bar .stat-num { font-size: 22px; font-weight: 700; color: #1a4e8c; }
   .stats-bar .stat-label { font-size: 11px; color: #666; }
-  .clickable-stat { cursor: pointer; border-radius: 6px; padding: 4px 8px; transition: background .15s; }
+  .clickable-stat {
+    cursor: pointer; border-radius: 6px; padding: 4px 8px; transition: background .15s;
+    border: none; background: none; font: inherit; color: inherit;
+  }
   .clickable-stat:hover { background: #e2e8f0; }
+  .clickable-stat[aria-pressed="true"] { background: #dbe4f3; box-shadow: inset 0 0 0 2px #1a4e8c; }
+  .sort-btn {
+    border: none; background: none; font: inherit; color: inherit;
+    cursor: pointer; padding: 0; text-align: left;
+  }
+  :focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
+  .status-msg { padding: 24px 20px; text-align: center; color: #555; }
+  .status-msg.error { color: #b91c1c; }
+  .status-msg button { margin-left: 8px; padding: 4px 12px; font: inherit; cursor: pointer; }
 
   .sub-bar {
     padding: 6px 20px;
@@ -86,11 +98,12 @@
     background: #eef1f5; text-align: left;
     padding: 9px 12px; font-weight: 600; font-size: 12px; color: #555;
     border-bottom: 1px solid #dde1e7;
-    cursor: pointer; user-select: none; white-space: nowrap;
+    user-select: none; white-space: nowrap;
   }
+  thead th[aria-sort] { cursor: pointer; }
   thead th:hover { background: #e2e6ed; }
-  thead th.sorted-asc::after  { content: " ▲"; }
-  thead th.sorted-desc::after { content: " ▼"; }
+  thead th[aria-sort="ascending"]  .sort-btn::after { content: " ▲"; }
+  thead th[aria-sort="descending"] .sort-btn::after { content: " ▼"; }
   tbody tr:nth-child(even) { background: #fafbfc; }
   tbody tr:hover { background: #eef4ff; }
   td { padding: 8px 12px; border-bottom: 1px solid #eee; vertical-align: middle; }
@@ -197,15 +210,15 @@
 <!-- ========== 先発・後発比較 ========== -->
 <div id="panel-compare" class="panel active">
   <div class="controls">
-    <input type="text" id="cq" placeholder="成分名・品名で検索...">
-    <select id="ckubun">
+    <input type="text" id="cq" aria-label="先発・後発比較を成分名・品名で検索" placeholder="成分名・品名で検索...">
+    <select id="ckubun" aria-label="区分">
       <option value="">区分：すべて</option>
       <option value="内用薬">内用薬</option>
       <option value="外用薬">外用薬</option>
       <option value="注射薬">注射薬</option>
       <option value="歯科用薬剤">歯科用薬剤</option>
     </select>
-    <select id="ctype">
+    <select id="ctype" aria-label="表示する品目の条件">
       <option value="loss">後発に切り替えると安くなる</option>
       <option value="">すべて表示</option>
       <option value="same">先発＝後発（同額）</option>
@@ -214,10 +227,10 @@
       <option value="restored">今回の改定で後発が先発より安くなった（逆転戻り）</option>
     </select>
     <div class="spacer"></div>
-    <select id="compare-version"></select>
+    <select id="compare-version" aria-label="比較する収載日"></select>
   </div>
   <div id="compare-stats" class="stats-bar"></div>
-  <div id="compare-sub" class="sub-bar"></div>
+  <div id="compare-sub" class="sub-bar" aria-live="polite"></div>
   <div class="table-wrap">
     <table>
       <thead><tr>
@@ -233,6 +246,7 @@
       </tr></thead>
       <tbody id="compare-tbody"></tbody>
     </table>
+    <div class="status-msg" id="status-compare" hidden></div>
     <div class="empty" id="empty-compare">該当する品目がありません</div>
   </div>
 </div>
@@ -240,15 +254,15 @@
 <!-- ========== 改定前後の変化 ========== -->
 <div id="panel-diff" class="panel">
   <div class="controls">
-    <input type="text" id="dq" placeholder="品名・成分名で検索...">
-    <select id="dkubun">
+    <input type="text" id="dq" aria-label="改定前後の変化を品名・成分名で検索" placeholder="品名・成分名で検索...">
+    <select id="dkubun" aria-label="区分">
       <option value="">区分：すべて</option>
       <option value="内用薬">内用薬</option>
       <option value="外用薬">外用薬</option>
       <option value="注射薬">注射薬</option>
       <option value="歯科用薬剤">歯科用薬剤</option>
     </select>
-    <select id="dtype">
+    <select id="dtype" aria-label="変更種別">
       <option value="">変更種別：すべて</option>
       <option value="down">値下がり</option>
       <option value="up">値上がり</option>
@@ -256,10 +270,10 @@
       <option value="removed">削除（保険適用外へ）</option>
     </select>
     <div class="spacer"></div>
-    <select id="diff-version"></select>
+    <select id="diff-version" aria-label="比較する改定"></select>
   </div>
   <div id="diff-stats" class="stats-bar"></div>
-  <div id="diff-sub" class="sub-bar"></div>
+  <div id="diff-sub" class="sub-bar" aria-live="polite"></div>
   <div class="table-wrap">
     <table>
       <thead><tr>
@@ -276,6 +290,7 @@
       </tr></thead>
       <tbody id="diff-tbody"></tbody>
     </table>
+    <div class="status-msg" id="status-diff" hidden></div>
     <div class="empty" id="empty-diff">該当する品目がありません</div>
   </div>
 </div>
@@ -283,15 +298,15 @@
 <!-- ========== 薬価一覧 ========== -->
 <div id="panel-list" class="panel">
   <div class="controls">
-    <input type="text" id="q" placeholder="品名・成分名・メーカー名で検索...">
-    <select id="kubun">
+    <input type="text" id="q" aria-label="薬価一覧を品名・成分名・メーカー名で検索" placeholder="品名・成分名・メーカー名で検索...">
+    <select id="kubun" aria-label="区分">
       <option value="">区分：すべて</option>
       <option value="内用薬">内用薬</option>
       <option value="外用薬">外用薬</option>
       <option value="注射薬">注射薬</option>
       <option value="歯科用薬剤">歯科用薬剤</option>
     </select>
-    <select id="kind">
+    <select id="kind" aria-label="種別">
       <option value="">種別：すべて</option>
       <option value="senpatu">先発品</option>
       <option value="junsenpatu">準先発品</option>
@@ -299,9 +314,9 @@
       <option value="hoshi">後発品★（加算対象外）</option>
     </select>
     <div class="spacer"></div>
-    <select id="version"></select>
+    <select id="version" aria-label="収載日"></select>
   </div>
-  <div id="list-sub" class="sub-bar"></div>
+  <div id="list-sub" class="sub-bar" aria-live="polite"></div>
   <div class="table-wrap">
     <table>
       <thead><tr>
@@ -315,6 +330,7 @@
       </tr></thead>
       <tbody id="list-tbody"></tbody>
     </table>
+    <div class="status-msg" id="status-list" hidden></div>
     <div class="empty" id="empty-list">該当する品目がありません</div>
   </div>
 </div>
@@ -329,10 +345,68 @@ document.querySelectorAll(".tab-btn").forEach(btn =>
     document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
     btn.classList.add("active");
     document.getElementById("panel-" + btn.dataset.tab).classList.add("active");
+    ensureTabInit(btn.dataset.tab);
   })
 );
+function activeTab() {
+  return document.querySelector(".tab-btn.active")?.dataset.tab;
+}
+
+// タブは初回表示時に初期化（データを遅延ロード）する
+const tabInitDone = {};
+let manifestReady = false;
+function ensureTabInit(tab) {
+  if (!manifestReady || tabInitDone[tab]) return;
+  tabInitDone[tab] = true;
+  ({ compare: initCompare, diff: initDiff, list: initList })[tab]();
+}
 
 // ===== 共通ユーティリティ =====
+async function fetchJSON(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
+  return r.json();
+}
+// 読み込み状態の表示。retry を渡すと「再試行」ボタンを出す
+function setStatus(tab, msg, retry) {
+  const el = document.getElementById("status-" + tab);
+  if (!msg) { el.hidden = true; el.innerHTML = ""; return; }
+  el.hidden = false;
+  el.className = "status-msg" + (retry ? " error" : "");
+  el.setAttribute("role", retry ? "alert" : "status");
+  el.textContent = msg;
+  if (retry) {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = "再試行";
+    b.addEventListener("click", retry);
+    el.appendChild(b);
+  }
+}
+// 連続でバージョンを切り替えたとき、古いリクエストの結果で上書きしないためのトークン
+const reqSeq = {};
+function nextReq(tab) { reqSeq[tab] = (reqSeq[tab] || 0) + 1; return reqSeq[tab]; }
+function isLatest(tab, id) { return reqSeq[tab] === id; }
+// ソート可能な見出しをボタン化し、aria-sort を付与する
+function setupSortHeaders(panelSel, attr) {
+  document.querySelectorAll(`${panelSel} thead th[data-${attr}]`).forEach(th => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "sort-btn";
+    b.textContent = th.textContent;
+    b.setAttribute("aria-label", `${th.textContent}で並べ替え`);
+    th.textContent = "";
+    th.appendChild(b);
+    th.setAttribute("aria-sort", "none");
+  });
+}
+function markSorted(panelSel, th, dir) {
+  document.querySelectorAll(`${panelSel} thead th[aria-sort]`).forEach(t => t.setAttribute("aria-sort", "none"));
+  th.setAttribute("aria-sort", dir === 1 ? "ascending" : "descending");
+}
+setupSortHeaders("#panel-compare", "ccol");
+setupSortHeaders("#panel-diff", "dcol");
+setupSortHeaders("#panel-list", "col");
+// 初期ソート状態（差額の降順）を反映
+markSorted("#panel-compare", document.querySelector('#panel-compare th[data-ccol="diff"]'), -1);
 function kindOf(r) {
   if (r.senpatu === "先発品")   return "senpatu";
   if (r.senpatu === "準先発品") return "junsenpatu";
@@ -353,25 +427,12 @@ function sortRows(arr, col, dir) {
     return String(av).localeCompare(String(bv), "ja") * dir;
   });
 }
-function makeSortHandler(getFiltered, setFiltered, render, panelSel, state) {
-  document.querySelectorAll(`${panelSel} thead th[data-${state.attr}]`).forEach(th => {
-    th.addEventListener("click", () => {
-      const col = th.dataset[state.attr.replace(/-([a-z])/g, (_, c) => c.toUpperCase())];
-      if (state.col === col) state.dir *= -1; else { state.col = col; state.dir = 1; }
-      document.querySelectorAll(`${panelSel} thead th`).forEach(t => t.classList.remove("sorted-asc","sorted-desc"));
-      th.classList.add(state.dir === 1 ? "sorted-asc" : "sorted-desc");
-      setFiltered(sortRows(getFiltered(), col, state.dir));
-      state.page = 0;
-      render();
-    });
-  });
-}
-
 window.addEventListener("scroll", () => {
   if (window.innerHeight + window.scrollY < document.body.offsetHeight - 300) return;
-  if ((cmpState.page + 1) * PAGE < cmpFiltered.length) { cmpState.page++; renderCompare(); }
-  if ((diffState.page + 1) * PAGE < diffFiltered.length) { diffState.page++; renderDiff(); }
-  if ((listState.page + 1) * PAGE < listFiltered.length) { listState.page++; renderList(); }
+  const tab = activeTab();
+  if (tab === "compare" && (cmpState.page + 1) * PAGE < cmpFiltered.length) { cmpState.page++; renderCompare(); }
+  if (tab === "diff"    && (diffState.page + 1) * PAGE < diffFiltered.length) { diffState.page++; renderDiff(); }
+  if (tab === "list"    && (listState.page + 1) * PAGE < listFiltered.length) { listState.page++; renderList(); }
 });
 
 function genNames(list) {
@@ -388,30 +449,44 @@ let compareRows = [], flippedRows = [], restoredRowsG = [], cmpFiltered = [];
 const cmpState = { col: "diff", dir: -1, page: 0, attr: "ccol" };
 
 async function loadCompare(entry) {
-  const json = await fetch(entry.file).then(r => r.json());
-  compareRows = json.rows;
-  let flippedRows2 = [], restoredRows = [];
-  if (entry.deltaFile) {
-    const delta = await fetch(entry.deltaFile).then(r => r.json());
-    flippedRows2 = delta.flipped  || [];
-    restoredRows = delta.restored || [];
+  const id = nextReq("compare");
+  setStatus("compare", "読み込み中…");
+  let json, delta = null;
+  try {
+    [json, delta] = await Promise.all([
+      fetchJSON(entry.file),
+      entry.deltaFile ? fetchJSON(entry.deltaFile) : null,
+    ]);
+  } catch (e) {
+    if (!isLatest("compare", id)) return;
+    console.error(e);
+    setStatus("compare", "データの読み込みに失敗しました。", () => loadCompare(entry));
+    return;
   }
-  flippedRows   = flippedRows2;
+  if (!isLatest("compare", id)) return;
+  setStatus("compare", null);
+  compareRows = json.rows;
+  const restoredRows = delta?.restored || [];
+  flippedRows   = delta?.flipped  || [];
   restoredRowsG = restoredRows;
 
   const loss     = compareRows.filter(r => r.diff > 0).length;
   const same     = compareRows.filter(r => r.dougaku).length;
   const rev      = compareRows.filter(r => r.diff < 0).length;
   const nFlipped = flippedRows.length;
+  const cur = document.getElementById("ctype").value;
+  const stat = (filter, num, label, style = "", numStyle = "", labelStyle = "") =>
+    `<button type="button" class="stat clickable-stat" data-filter="${filter}" aria-pressed="${cur === filter}" style="${style}">` +
+    `<span class="stat-num" style="${numStyle}">${num}</span><span class="stat-label" style="${labelStyle}">${label}</span></button>`;
   const nRestored= restoredRows.length;
   document.getElementById("compare-stats").innerHTML = `
-    <div class="stat clickable-stat" data-filter="loss"><span class="stat-num">${loss}</span><span class="stat-label">後発に切替で節約できる</span></div>
-    <div class="stat clickable-stat" data-filter="same"><span class="stat-num">${same}</span><span class="stat-label">先発＝後発（同額）</span></div>
-    <div class="stat clickable-stat" data-filter="rev"><span class="stat-num">${rev}</span><span class="stat-label">後発の方が高い</span></div>
-    ${nFlipped  ? `<div class="stat clickable-stat" data-filter="flipped"  style="border-left:3px solid #b91c1c;padding-left:12px"><span class="stat-num" style="color:#b91c1c">${nFlipped}</span><span class="stat-label" style="color:#b91c1c;font-weight:600">今回から後発≧先発 ▶</span></div>` : ""}
-    ${nRestored ? `<div class="stat clickable-stat" data-filter="restored" style="border-left:3px solid #1d4ed8;padding-left:12px"><span class="stat-num" style="color:#1d4ed8">${nRestored}</span><span class="stat-label" style="color:#1d4ed8;font-weight:600">今回から後発が再び安く ▶</span></div>` : ""}
+    ${stat("loss", loss, "後発に切替で節約できる")}
+    ${stat("same", same, "先発＝後発（同額）")}
+    ${stat("rev",  rev,  "後発の方が高い")}
+    ${nFlipped  ? stat("flipped",  nFlipped,  "今回から後発≧先発 ▶", "border-left:3px solid #b91c1c;padding-left:12px", "color:#b91c1c", "color:#b91c1c;font-weight:600") : ""}
+    ${nRestored ? stat("restored", nRestored, "今回から後発が再び安く ▶", "border-left:3px solid #1d4ed8;padding-left:12px", "color:#1d4ed8", "color:#1d4ed8;font-weight:600") : ""}
   `;
-  document.querySelectorAll(".clickable-stat").forEach(el => {
+  document.querySelectorAll("#compare-stats .clickable-stat").forEach(el => {
     el.addEventListener("click", () => {
       document.getElementById("ctype").value = el.dataset.filter;
       applyCompareFilter();
@@ -424,6 +499,8 @@ function applyCompareFilter() {
   const q     = document.getElementById("cq").value.trim().toLowerCase();
   const kubun = document.getElementById("ckubun").value;
   const ctype = document.getElementById("ctype").value;
+  document.querySelectorAll("#compare-stats .clickable-stat").forEach(el =>
+    el.setAttribute("aria-pressed", el.dataset.filter === ctype));
 
   // flipped/restoredモードは別データソースを使う
   const source = ctype === "flipped" ? flippedRows
@@ -495,8 +572,7 @@ document.querySelectorAll("#panel-compare thead th[data-ccol]").forEach(th =>
   th.addEventListener("click", () => {
     const col = th.dataset.ccol;
     if (cmpState.col === col) cmpState.dir *= -1; else { cmpState.col = col; cmpState.dir = 1; }
-    document.querySelectorAll("#panel-compare thead th").forEach(t => t.classList.remove("sorted-asc","sorted-desc"));
-    th.classList.add(cmpState.dir === 1 ? "sorted-asc" : "sorted-desc");
+    markSorted("#panel-compare", th, cmpState.dir);
     applyCompareFilter();
   })
 );
@@ -526,7 +602,19 @@ const diffBadgeMap = {
 };
 
 async function loadDiff(file) {
-  const data = await fetch(file).then(r => r.json());
+  const id = nextReq("diff");
+  setStatus("diff", "読み込み中…");
+  let data;
+  try {
+    data = await fetchJSON(file);
+  } catch (e) {
+    if (!isLatest("diff", id)) return;
+    console.error(e);
+    setStatus("diff", "データの読み込みに失敗しました。", () => loadDiff(file));
+    return;
+  }
+  if (!isLatest("diff", id)) return;
+  setStatus("diff", null);
   const enrich = (r, type) => {
     const yakka_old = r.changes?.yakka?.old ?? r.yakka ?? null;
     const delta = r.changes?.yakka ? r.changes.yakka.new - r.changes.yakka.old : null;
@@ -599,8 +687,7 @@ document.querySelectorAll("#panel-diff thead th[data-dcol]").forEach(th =>
   th.addEventListener("click", () => {
     const col = th.dataset.dcol;
     if (diffState.col === col) diffState.dir *= -1; else { diffState.col = col; diffState.dir = 1; }
-    document.querySelectorAll("#panel-diff thead th").forEach(t => t.classList.remove("sorted-asc","sorted-desc"));
-    th.classList.add(diffState.dir === 1 ? "sorted-asc" : "sorted-desc");
+    markSorted("#panel-diff", th, diffState.dir);
     applyDiffFilter();
   })
 );
@@ -618,7 +705,19 @@ let allRecords = [], listFiltered = [];
 const listState = { col: null, dir: 1, page: 0 };
 
 async function loadVersion(file) {
-  const json = await fetch(file).then(r => r.json());
+  const id = nextReq("list");
+  setStatus("list", "読み込み中…");
+  let json;
+  try {
+    json = await fetchJSON(file);
+  } catch (e) {
+    if (!isLatest("list", id)) return;
+    console.error(e);
+    setStatus("list", "データの読み込みに失敗しました。", () => loadVersion(file));
+    return;
+  }
+  if (!isLatest("list", id)) return;
+  setStatus("list", null);
   allRecords = json.records;
   applyListFilter();
 }
@@ -662,8 +761,7 @@ document.querySelectorAll("#panel-list thead th[data-col]").forEach(th =>
   th.addEventListener("click", () => {
     const col = th.dataset.col;
     if (listState.col === col) listState.dir *= -1; else { listState.col = col; listState.dir = 1; }
-    document.querySelectorAll("#panel-list thead th").forEach(t => t.classList.remove("sorted-asc","sorted-desc"));
-    th.classList.add(listState.dir === 1 ? "sorted-asc" : "sorted-desc");
+    markSorted("#panel-list", th, listState.dir);
     applyListFilter();
   })
 );
@@ -675,24 +773,27 @@ function initList() {
   if (VERSIONS.length) loadVersion(VERSIONS[0].file);
 }
 
-// ===== 初期化: manifest.json からバージョン一覧を読み込んで各ドロップダウンを構築 =====
-(async () => {
+// ===== 初期化: manifest.json からバージョン一覧を読み込み、表示中のタブだけ初期化 =====
+async function loadManifest() {
+  const tab = activeTab();
+  setStatus(tab, "読み込み中…");
   try {
-    const m = await fetch("data/manifest.json").then(r => r.json());
+    const m = await fetchJSON("data/manifest.json");
     VERSIONS = m.versions || [];
     COMPARES = m.compares || [];
     DIFFS    = m.diffs    || [];
   } catch (e) {
-    console.warn("manifest.json を読み込めませんでした。フォールバック表示を使用します。", e);
-    VERSIONS = [{ label: "2026年4月1日", file: "data/yakka_20260401.json" }];
-    COMPARES = [{ label: "2026年4月1日", file: "data/compare_20260401.json",
-                  deltaFile: "data/compare_delta_20260318_20260401.json" }];
-    DIFFS    = [{ label: "2026年3月18日 → 4月1日", file: "data/diff_20260318_20260401.json" }];
+    console.error(e);
+    // manifest がないと読み込むファイルが決まらないので、フォールバックせず再試行を促す
+    ["compare", "diff", "list"].forEach(t =>
+      setStatus(t, "データ一覧(manifest.json)の読み込みに失敗しました。", () => { setStatus(t, null); loadManifest(); }));
+    return;
   }
-  initList();
-  initCompare();
-  initDiff();
-})();
+  ["compare", "diff", "list"].forEach(t => setStatus(t, null));
+  manifestReady = true;
+  ensureTabInit(activeTab());
+}
+loadManifest();
 </script>
 </body>
 </html>
