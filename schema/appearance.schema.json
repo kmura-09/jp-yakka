@@ -112,7 +112,7 @@
         "required": ["side", "text"],
         "additionalProperties": false,
         "properties": {
-          "target": { "enum": ["本体", "包装"], "default": "本体" },
+          "target": { "enum": ["本体", "包装", "不明"], "default": "本体" },
           "side": { "enum": ["表面", "裏面", "側面", "キャップ", "ボディ", "不明"] },
           "method": { "enum": ["刻印", "印字", "不明"] },
           "text": { "type": "string" },
