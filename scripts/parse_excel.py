@@ -86,15 +86,20 @@ if __name__ == "__main__":
     # 最古日付を採用すると歯科の旧日付が勝ち、不完全な版として誤判定するため最大を取る。
     version = max(extract_version(p.name) for p in input_paths)
 
+    # 厚労省は区分ごとにファイルを差し替えるため、区分ごとの元ファイル日付を記録しておく
+    # (例: 内用薬 20261215 / 外用薬 20261204)。画面のバージョン表示で使う。
     all_records = []
+    sources = {}
     for p in sorted(input_paths):
         recs = parse_excel(p)
         all_records.extend(recs)
+        if recs:
+            sources[recs[0]["kubun"]] = extract_version(p.name)
         print(f"  {p.name}: {len(recs)} 件")
 
     output_dir.mkdir(parents=True, exist_ok=True)
     out = output_dir / f"yakka_{version}.json"
     with open(out, "w", encoding="utf-8") as f:
-        json.dump({"version": version, "records": all_records}, f, ensure_ascii=False, separators=(",", ":"))
+        json.dump({"version": version, "sources": sources, "records": all_records}, f, ensure_ascii=False, separators=(",", ":"))
 
     print(f"✓ 合計 {len(all_records)} 件 → {out}")

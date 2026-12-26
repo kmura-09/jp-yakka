@@ -1,78 +1,104 @@
 {
   "versions": [
     {
-      "label": "2026年12月15日",
-      "file": "data/yakka_20261215.json"
+      "label": "2026年12月15日（外用 12/4・歯科 4/1 時点）",
+      "file": "data/yakka_20261215.json",
+      "sources": {
+        "歯科用薬剤": "20260401",
+        "外用薬": "20261204",
+        "内用薬": "20261215",
+        "注射薬": "20261215"
+      }
     },
     {
       "label": "2026年11月1日",
-      "file": "data/yakka_20261101.json"
+      "file": "data/yakka_20261101.json",
+      "sources": {}
     },
     {
       "label": "2026年8月13日",
-      "file": "data/yakka_20260813.json"
+      "file": "data/yakka_20260813.json",
+      "sources": {}
     },
     {
       "label": "2026年8月1日",
-      "file": "data/yakka_20260801.json"
+      "file": "data/yakka_20260801.json",
+      "sources": {}
     },
     {
       "label": "2026年6月12日",
-      "file": "data/yakka_20260612.json"
+      "file": "data/yakka_20260612.json",
+      "sources": {}
     },
     {
       "label": "2026年5月20日",
-      "file": "data/yakka_20260520.json"
+      "file": "data/yakka_20260520.json",
+      "sources": {}
     },
     {
       "label": "2026年4月15日",
-      "file": "data/yakka_20260415.json"
+      "file": "data/yakka_20260415.json",
+      "sources": {}
     },
     {
       "label": "2026年3月18日",
-      "file": "data/yakka_20260318.json"
+      "file": "data/yakka_20260318.json",
+      "sources": {}
     }
   ],
   "compares": [
     {
-      "label": "2026年12月15日",
+      "label": "2026年12月15日（外用 12/4・歯科 4/1 時点）",
       "file": "data/compare_20261215.json",
-      "deltaFile": "data/compare_delta_20261101_20261215.json"
+      "deltaFile": "data/compare_delta_20261101_20261215.json",
+      "sources": {
+        "歯科用薬剤": "20260401",
+        "外用薬": "20261204",
+        "内用薬": "20261215",
+        "注射薬": "20261215"
+      }
     },
     {
       "label": "2026年11月1日",
       "file": "data/compare_20261101.json",
-      "deltaFile": "data/compare_delta_20260813_20261101.json"
+      "deltaFile": "data/compare_delta_20260813_20261101.json",
+      "sources": {}
     },
     {
       "label": "2026年8月13日",
       "file": "data/compare_20260813.json",
-      "deltaFile": "data/compare_delta_20260801_20260813.json"
+      "deltaFile": "data/compare_delta_20260801_20260813.json",
+      "sources": {}
     },
     {
       "label": "2026年8月1日",
       "file": "data/compare_20260801.json",
-      "deltaFile": "data/compare_delta_20260612_20260801.json"
+      "deltaFile": "data/compare_delta_20260612_20260801.json",
+      "sources": {}
     },
     {
       "label": "2026年6月12日",
       "file": "data/compare_20260612.json",
-      "deltaFile": "data/compare_delta_20260520_20260612.json"
+      "deltaFile": "data/compare_delta_20260520_20260612.json",
+      "sources": {}
     },
     {
       "label": "2026年5月20日",
       "file": "data/compare_20260520.json",
-      "deltaFile": "data/compare_delta_20260415_20260520.json"
+      "deltaFile": "data/compare_delta_20260415_20260520.json",
+      "sources": {}
     },
     {
       "label": "2026年4月15日",
       "file": "data/compare_20260415.json",
-      "deltaFile": "data/compare_delta_20260318_20260415.json"
+      "deltaFile": "data/compare_delta_20260318_20260415.json",
+      "sources": {}
     },
     {
       "label": "2026年3月18日",
       "file": "data/compare_20260318.json",
-      "deltaFile": null
+      "deltaFile": null,
+      "sources": {}
     }
   ],
   "diffs": [
