@@ -141,7 +141,9 @@
       "required": ["source", "document_id", "retrieved_at"],
       "additionalProperties": false,
       "properties": {
-        "source": { "enum": ["PMDA電子添文XML", "PMDA電子添文HTML", "添付文書PDF", "インタビューフォーム", "手入力"] },
+        "source": { "enum": ["PMDA電子添文XML", "PMDA電子添文HTML", "添付文書PDF", "インタビューフォーム", "製薬企業提供", "現物の観察", "手入力"] },
+        "note": { "type": "string" },
+        "license": { "type": "string", "description": "このレコードを公開できる根拠(許諾の有無・範囲)" },
         "document_id": { "type": "string", "description": "添付文書番号。例 1149019C1149_1_13" },
         "revision": { "type": "string", "description": "例「2025年3月改訂(第4版)」" },
         "retrieved_at": { "type": "string", "format": "date" },

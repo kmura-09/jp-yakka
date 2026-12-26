@@ -42,6 +42,7 @@
   ],
   "provenance": {
     "source": "PMDA電子添文HTML",
+    "note": "仕様説明のための記入例。添付文書の内容を公開データとして配布するものではない（APPEARANCE.md 5章）",
     "document_id": "1149019C1149_1_13",
     "revision": "2025年3月改訂(第4版)",
     "retrieved_at": "2026-12-26",
