@@ -45,7 +45,7 @@
   }
   .controls input[type=text] {
     border: 1px solid #ccc; border-radius: 4px;
-    padding: 6px 10px; width: 240px; font-size: 14px;
+    padding: 6px 10px; width: 340px; max-width: 100%; font-size: 14px;
   }
   .controls select {
     border: 1px solid #ccc; border-radius: 4px;
@@ -140,6 +140,9 @@
   .gen-name .p { color: #666; white-space: nowrap; }
   .muted { color: #666; font-weight: 400; font-size: 12px; }
   .sp-label { display: none; }
+  .b-limit { background: #ffedd5; color: #9a3412; }
+  .code { font-size: 11px; color: #666; font-family: ui-monospace, Menlo, monospace; user-select: all; }
+  .change-detail { font-size: 11px; color: #444; margin-top: 2px; }
 
   .note {
     padding: 8px 20px; font-size: 12px; color: #444; line-height: 1.6;
@@ -245,7 +248,7 @@
 <!-- ========== 先発・後発比較 ========== -->
 <div id="panel-compare" class="panel active">
   <div class="controls">
-    <input type="text" id="cq" aria-label="先発・後発比較を成分名・品名で検索" placeholder="成分名・品名で検索...">
+    <input type="text" id="cq" aria-label="先発・後発比較を成分名・品名・メーカー名で検索" placeholder="成分名・品名・メーカー（例: ボルテゾミブ 3mg）">
     <select id="ckubun" aria-label="区分">
       <option value="">区分：すべて</option>
       <option value="内用薬">内用薬</option>
@@ -293,7 +296,7 @@
 <!-- ========== 改定前後の変化 ========== -->
 <div id="panel-diff" class="panel">
   <div class="controls">
-    <input type="text" id="dq" aria-label="改定前後の変化を品名・成分名で検索" placeholder="品名・成分名で検索...">
+    <input type="text" id="dq" aria-label="改定前後の変化を品名・成分名・メーカー名・薬価コードで検索" placeholder="品名・成分名・メーカー・薬価コード">
     <select id="dkubun" aria-label="区分">
       <option value="">区分：すべて</option>
       <option value="内用薬">内用薬</option>
@@ -306,12 +309,14 @@
       <option value="down">値下がり</option>
       <option value="up">値上がり</option>
       <option value="added">新規収載</option>
-      <option value="removed">削除（保険適用外へ）</option>
+      <option value="removed">収載終了（薬価基準から削除）</option>
+      <option value="other">薬価以外の変更（同額・先発/後発区分など）</option>
     </select>
+    <label><input type="checkbox" id="dlimit"> 経過措置品目のみ</label>
     <div class="spacer"></div>
     <select id="diff-version" aria-label="比較する改定"></select>
   </div>
-  <div class="note">選択した2つの収載日のあいだで、薬価が変わった品目・新しく載った品目・削除された品目を表示します。差額 ＝ 改定後 − 改定前（円）。</div>
+  <div class="note">選択した2つの収載日のあいだで、薬価が変わった品目・新しく載った品目・削除された品目を表示します。差額 ＝ 改定後 − 改定前（円）。「収載終了」は経過措置期間の満了などで薬価基準から外れた品目です。</div>
   <div id="diff-stats" class="stats-bar"></div>
   <div id="diff-sub" class="sub-bar" aria-live="polite"></div>
   <div class="table-wrap">
@@ -338,7 +343,7 @@
 <!-- ========== 薬価一覧 ========== -->
 <div id="panel-list" class="panel">
   <div class="controls">
-    <input type="text" id="q" aria-label="薬価一覧を品名・成分名・メーカー名で検索" placeholder="品名・成分名・メーカー名で検索...">
+    <input type="text" id="q" aria-label="薬価一覧を品名・成分名・メーカー名・薬価コードで検索" placeholder="品名・成分名・メーカー・薬価コード（例: ロキソニン 100mg）">
     <select id="kubun" aria-label="区分">
       <option value="">区分：すべて</option>
       <option value="内用薬">内用薬</option>
@@ -353,12 +358,14 @@
       <option value="kouhatsu">後発品</option>
       <option value="hoshi">後発品★（加算対象外）</option>
     </select>
+    <label><input type="checkbox" id="limit"> 経過措置品目のみ</label>
     <div class="spacer"></div>
     <select id="version" aria-label="収載日"></select>
   </div>
   <div class="note">
     種別の見かた：<span class="badge b-sen">先発品</span> <span class="badge b-jun">準先発品</span>（先発品に準じる扱いの品目）
     <span class="badge b-gen">後発品</span> <span class="badge b-star">後発品★</span>（後発品のうち加算対象外の品目）
+    <span class="badge b-limit">経過措置</span>（記載の期限まで保険請求できる品目）
   </div>
   <div id="list-sub" class="sub-bar" aria-live="polite"></div>
   <div class="table-wrap">
@@ -464,6 +471,32 @@ function kindBadge(r) {
   const [cls, label] = map[kindOf(r)];
   return label ? `<span class="badge ${cls}">${label}</span>` : "";
 }
+// 検索用の正規化: 全角/半角(NFKC)・大文字小文字・カタカナ/ひらがなの違いを吸収し、空白を除く
+function norm(str) {
+  return String(str ?? "").normalize("NFKC").toLowerCase()
+    .replace(/[\u30a1-\u30f6]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60))
+    .replace(/\s+/g, "");
+}
+// 検索語をスペースで区切り、すべてを含むか(AND)で判定する
+function queryTerms(id) {
+  return String(document.getElementById(id).value).normalize("NFKC").split(/\s+/).map(norm).filter(Boolean);
+}
+function matchTerms(hay, terms) {
+  return terms.every(t => hay.includes(t));
+}
+// 行ごとの検索用文字列を一度だけ作ってキャッシュする
+function searchKey(r, fields) {
+  if (r._s == null) r._s = norm(fields.map(f => typeof f === "function" ? f(r) : r[f]).join(" "));
+  return r._s;
+}
+function limitBadge(r) {
+  return r.limit ? `<span class="badge b-limit">経過措置 ${r.limit}</span>` : "";
+}
+// 入力のたびに全件を処理しないよう少し待つ
+function debounce(fn, ms = 150) {
+  let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); };
+}
+
 // 金額表示: 桁区切り、不要な小数点以下(.0)は省く。例 66114 → "66,114円", 5.9 → "5.9円"
 function fmtYen(v, { sign = false } = {}) {
   if (v == null || Number.isNaN(v)) return "—";
@@ -548,7 +581,7 @@ async function loadCompare(entry) {
 }
 
 function applyCompareFilter() {
-  const q     = document.getElementById("cq").value.trim().toLowerCase();
+  const terms = queryTerms("cq");
   const kubun = document.getElementById("ckubun").value;
   const ctype = document.getElementById("ctype").value;
   document.querySelectorAll("#compare-stats .clickable-stat").forEach(el =>
@@ -564,7 +597,8 @@ function applyCompareFilter() {
     if (ctype === "loss" && r.diff <= 0) return false;
     if (ctype === "same" && !r.dougaku) return false;
     if (ctype === "rev"  && r.diff >= 0) return false;
-    if (q && !(r.seibun + (r.senpatu_hinmei||"")).toLowerCase().includes(q)) return false;
+    if (terms.length && !matchTerms(searchKey(r, ["seibun", "kikaku", "senpatu_hinmei", "senpatu_maker",
+          x => (x.kouhatsu_list || []).map(g => g.hinmei).join(" ")]), terms)) return false;
     return true;
   });
   cmpFiltered = cmpState.col ? sortRows(rows, cmpState.col, cmpState.dir) : rows;
@@ -616,10 +650,8 @@ function renderCompare() {
   document.getElementById("empty-compare").style.display = cmpFiltered.length === 0 ? "block" : "none";
 }
 
-["cq","ckubun","ctype"].forEach(id => {
-  document.getElementById(id).addEventListener("input", applyCompareFilter);
-  document.getElementById(id).addEventListener("change", applyCompareFilter);
-});
+document.getElementById("cq").addEventListener("input", debounce(applyCompareFilter));
+["ckubun","ctype"].forEach(id => document.getElementById(id).addEventListener("change", applyCompareFilter));
 document.querySelectorAll("#panel-compare thead th[data-ccol]").forEach(th =>
   th.addEventListener("click", () => {
     const col = th.dataset.ccol;
@@ -648,10 +680,23 @@ function diffTypeOf(r) {
   return "other";
 }
 const diffBadgeMap = {
-  added: ["b-add","新規収載"], removed: ["b-del","削除"],
+  added: ["b-add","新規収載"], removed: ["b-del","収載終了"],
   up:    ["b-up","値上がり"],  down:   ["b-down","値下がり"],
-  other: ["b-other","その他"],
+  other: ["b-other","薬価以外の変更"],
 };
+// 薬価以外の変更内容を人が読める文にする
+function describeChanges(r) {
+  const c = r.changes || {};
+  const label = v => v === "★" ? "後発品★" : (v || "なし");
+  const out = [];
+  if (c.dougaku) out.push(c.dougaku.new ? "「同額」の指定が付いた" : "「同額」の指定が外れた");
+  if (c.senpatu) out.push(`先発区分: ${label(c.senpatu.old)} → ${label(c.senpatu.new)}`);
+  if (c.kouhatsu) out.push(`後発区分: ${label(c.kouhatsu.old)} → ${label(c.kouhatsu.new)}`);
+  if (c.limit) out.push(`経過措置: ${c.limit.old || "なし"} → ${c.limit.new || "なし"}`);
+  Object.keys(c).filter(k => !["yakka","dougaku","senpatu","kouhatsu","limit"].includes(k))
+    .forEach(k => out.push(`${k} が変更`));
+  return out.join(" / ");
+}
 
 async function loadDiff(file) {
   const id = nextReq("diff");
@@ -679,23 +724,27 @@ async function loadDiff(file) {
   ];
   const down = data.changed.filter(r => r.changes.yakka?.new < r.changes.yakka?.old).length;
   const up   = data.changed.filter(r => r.changes.yakka?.new > r.changes.yakka?.old).length;
+  const other = data.changed.filter(r => !r.changes.yakka).length;
   document.getElementById("diff-stats").innerHTML = `
     <div class="stat"><span class="stat-num">${down}</span><span class="stat-label">値下がり</span></div>
     <div class="stat"><span class="stat-num">${up}</span><span class="stat-label">値上がり</span></div>
     <div class="stat"><span class="stat-num">${data.added.length}</span><span class="stat-label">新規収載</span></div>
-    <div class="stat"><span class="stat-num">${data.removed.length}</span><span class="stat-label">削除（保険適用外へ）</span></div>
+    <div class="stat"><span class="stat-num">${data.removed.length}</span><span class="stat-label">収載終了</span></div>
+    <div class="stat"><span class="stat-num">${other}</span><span class="stat-label">薬価以外の変更</span></div>
   `;
   applyDiffFilter();
 }
 
 function applyDiffFilter() {
-  const q     = document.getElementById("dq").value.trim().toLowerCase();
+  const terms = queryTerms("dq");
   const kubun = document.getElementById("dkubun").value;
   const type  = document.getElementById("dtype").value;
+  const limitOnly = document.getElementById("dlimit").checked;
   let rows = diffRows.filter(r => {
     if (kubun && r.kubun !== kubun) return false;
     if (type  && diffTypeOf(r) !== type) return false;
-    if (q && !(r.hinmei + r.seibun).toLowerCase().includes(q)) return false;
+    if (limitOnly && !r.limit) return false;
+    if (terms.length && !matchTerms(searchKey(r, ["hinmei", "seibun", "kikaku", "maker", "code"]), terms)) return false;
     return true;
   });
   diffFiltered = diffState.col ? sortRows(rows, diffState.col, diffState.dir) : rows;
@@ -717,12 +766,12 @@ function renderDiff() {
     return `<tr>
       <td class="hide-sp w-kubun">${r.kubun}</td>
       <td class="hide-sp">${r.seibun}</td>
-      <td class="card-main">${r.hinmei}</td>
+      <td class="card-main">${r.hinmei}<div class="code">${r.code || ""}</div></td>
       <td class="only-sp card-sub">${r.seibun} ${r.kikaku} · ${r.maker}</td>
       <td class="hide-sp">${r.kikaku}</td>
       <td class="hide-sp">${r.maker}</td>
       <td class="hide-sp">${kindBadge(r)}</td>
-      <td class="card-badge"><span class="badge ${cls}">${label}</span></td>
+      <td class="card-badge"><span class="badge ${cls}">${label}</span> ${limitBadge(r)}${diffTypeOf(r) === "other" ? `<div class="change-detail">${describeChanges(r)}</div>` : ""}</td>
       <td class="num card-old"><span class="sp-label">改定前</span>${oldCell}</td>
       <td class="num card-price"><span class="sp-label">改定後</span>${newCell}</td>
       <td class="num card-diff"><span class="sp-label">差額</span>${deltaCell}</td>
@@ -731,10 +780,8 @@ function renderDiff() {
   document.getElementById("empty-diff").style.display = diffFiltered.length === 0 ? "block" : "none";
 }
 
-["dq","dkubun","dtype"].forEach(id => {
-  document.getElementById(id).addEventListener("input", applyDiffFilter);
-  document.getElementById(id).addEventListener("change", applyDiffFilter);
-});
+document.getElementById("dq").addEventListener("input", debounce(applyDiffFilter));
+["dkubun","dtype","dlimit"].forEach(id => document.getElementById(id).addEventListener("change", applyDiffFilter));
 document.querySelectorAll("#panel-diff thead th[data-dcol]").forEach(th =>
   th.addEventListener("click", () => {
     const col = th.dataset.dcol;
@@ -775,13 +822,15 @@ async function loadVersion(file) {
 }
 
 function applyListFilter() {
-  const q     = document.getElementById("q").value.trim().toLowerCase();
+  const terms = queryTerms("q");
   const kubun = document.getElementById("kubun").value;
   const kind  = document.getElementById("kind").value;
+  const limitOnly = document.getElementById("limit").checked;
   let rows = allRecords.filter(r => {
     if (kubun && r.kubun !== kubun) return false;
     if (kind  && kindOf(r) !== kind) return false;
-    if (q && !(r.hinmei + r.seibun + r.maker).toLowerCase().includes(q)) return false;
+    if (limitOnly && !r.limit) return false;
+    if (terms.length && !matchTerms(searchKey(r, ["hinmei", "seibun", "kikaku", "maker", "code"]), terms)) return false;
     return true;
   });
   listFiltered = listState.col ? sortRows(rows, listState.col, listState.dir) : rows;
@@ -796,19 +845,17 @@ function renderList() {
   document.getElementById("list-tbody").innerHTML = slice.map(r => `<tr>
     <td class="hide-sp w-kubun">${r.kubun}</td>
     <td class="card-sub">${r.seibun}<span class="only-sp muted">${r.kikaku} · ${r.maker}</span></td>
-    <td class="card-main">${r.hinmei}</td>
+    <td class="card-main">${r.hinmei}<div class="code">${r.code || ""}</div></td>
     <td class="hide-sp">${r.kikaku}</td>
     <td class="hide-sp">${r.maker}</td>
-    <td class="card-badge">${kindBadge(r)}</td>
+    <td class="card-badge">${kindBadge(r)} ${limitBadge(r)}</td>
     <td class="num card-price">${fmtYen(r.yakka)}</td>
   </tr>`).join("");
   document.getElementById("empty-list").style.display = listFiltered.length === 0 ? "block" : "none";
 }
 
-["q","kubun","kind"].forEach(id => {
-  document.getElementById(id).addEventListener("input", applyListFilter);
-  document.getElementById(id).addEventListener("change", applyListFilter);
-});
+document.getElementById("q").addEventListener("input", debounce(applyListFilter));
+["kubun","kind","limit"].forEach(id => document.getElementById(id).addEventListener("change", applyListFilter));
 document.querySelectorAll("#panel-list thead th[data-col]").forEach(th =>
   th.addEventListener("click", () => {
     const col = th.dataset.col;
