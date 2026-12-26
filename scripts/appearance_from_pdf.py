@@ -26,9 +26,9 @@ FORMS = [  # 先に書いたものを優先
     ("糖衣錠", r"糖衣錠"),
     ("硬カプセル", r"硬カプセル"),
     ("軟カプセル", r"軟カプセル"),
-    ("素錠", r"素\s*錠|素の錠"),
+    ("素錠", r"素\s*錠|素の錠|裸\s*錠"),
 ]
-COLOR_RE = re.compile(r"(白色[～~〜]帯黄白色|(?:ごく|ごく薄い|ごくうすい|微|淡|うすい|薄い|帯)?(?:赤白|黄白|赤|紅|黄|白|青|緑|褐|灰|黒|だいだい|橙|紫)色)")
+COLOR_RE = re.compile(r"(白色[～~〜]帯黄白色|(?:ごく|ごく薄い|ごくうすい|微|淡|うすい|薄い|帯)?(?:[赤紅黄白青緑褐灰黒紫橙]{1,3}|だいだい)色)")
 
 
 def nfkc(s):
@@ -87,8 +87,8 @@ def pick(nums, idx, ncol):
     return nums[0]
 
 
-LABELS = {"diameter": r"直\s*径", "length": r"長\s*径", "width": r"短\s*径",
-          "thickness": r"厚\s*[さみ]", "mass": r"質\s*量|重\s*量|重\s*さ"}
+LABELS = {"diameter": r"直\s*径|錠\s*径", "length": r"長\s*径", "width": r"短\s*径",
+          "thickness": r"厚\s*[さみ]|錠\s*厚", "mass": r"質\s*量|重\s*量|重\s*さ"}
 
 
 def header_table(lines, idx, ncol):
