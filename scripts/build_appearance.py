@@ -69,6 +69,8 @@ def color_family(name):
         fam = "pink"
     elif "赤紫" in n or "紫" in n:
         fam = "purple"
+    elif "黄赤" in n:
+        fam = "orange"
     elif "赤" in n:
         fam = "red"
     elif "橙" in n or "だいだい" in n:
@@ -141,6 +143,10 @@ def build():
         grp = by9.get(yj[:9], [])
         if price is None and not grp:
             continue   # 薬価収載が無い（販売中止など）
+        # 薬価表に個別の行が無いものは、統一名収載の後発品（販売名が「一般名＋屋号」）のときだけ使う。
+        # 先発品の名前（「」なし）で行が無いものは、収載が無い・経過措置切れなどなので出さない
+        if price is None and not ("「" in X.nfkc(v["name"]) and any(not g["maker"] for g in grp)):
+            continue
         base = price or grp[0]
         if base["kubun"] != "内用薬":
             continue
